@@ -120,8 +120,9 @@ activation is refused (`agent identity is pending`).
 
 **B. First contact.** On the AWS issuer, set **First contact** to **Adopt automatically**, with a
 project and an owner. The runtime's first call registers its agent, adopts it, and goes through. The
-project's default credential policy must allow Client Credentials and set allowed scopes. This
-pre-approves every role in the account, so use it only for an account that one team controls.
+project's default credential policy must allow Client Credentials. It needs allowed scopes only if
+you set `HIGHFLAME_SCOPES`, and then it must list each of them. This pre-approves every role in the
+account, so use it only for an account that one team controls.
 
 ### 5. Add the policies
 
