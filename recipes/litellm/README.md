@@ -44,8 +44,8 @@ pip install -r requirements.txt
 
 You need:
 
-- `HIGHFLAME_API_KEY` — your tenant service key (`hf_sk_…` or the newer `zid_sk_…` ZeroID
-  format — both work). Get it from Studio → Settings → API Keys.
+- `HIGHFLAME_API_KEY` — an AI Gateway key (`zid_sk_…`). In Studio, open **Access Keys** near the
+  bottom of the sidebar, click **Create Access Key**, and attach it to **AI Gateway**.
 - A provider key you already use, e.g. `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`.
 
 Endpoints default to prod/SaaS:
@@ -129,7 +129,7 @@ and both reach LiteLLM SDK callers and LiteLLM proxy clients:
 | Marker | LiteLLM SDK | LiteLLM proxy client |
 | --- | --- | --- |
 | `x-highflame-policy-decision: deny` | `resp._hidden_params["additional_headers"]["llm_provider-x-highflame-policy-decision"]` | response header `llm_provider-x-highflame-policy-decision: deny` |
-| completion id that starts with `chatcmpl-blocked` | `resp.id` | `id` in the JSON body |
+| completion id that starts with `chatcmpl-blocked-`, or `chatcmpl-validation-error-` when the gateway could not validate the request | `resp.id` | `id` in the JSON body |
 
 The demo's `blocked_by_highflame(resp)` checks both. Only a policy rule that sets
 `@reject_status` turns a deny into an HTTP error, which LiteLLM raises as an exception.

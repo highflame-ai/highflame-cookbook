@@ -51,19 +51,24 @@ def highflame_completion(prompt: str):
     )
 
 
+# The gateway's refusal ids: `chatcmpl-blocked-` is a policy decision, and
+# `chatcmpl-validation-error-` means the gateway could not validate the request and refused it.
+REFUSAL_ID_PREFIXES = ("chatcmpl-blocked-", "chatcmpl-validation-error-")
+
+
 def blocked_by_highflame(resp) -> bool:
-    """True when the gateway answered with a policy block instead of the model's reply.
+    """True when the gateway answered with a block instead of the model's reply.
 
     The gateway marks a block two ways: the `x-highflame-policy-decision: deny`
     response header (LiteLLM keeps provider headers under an `llm_provider-` prefix)
-    and a completion id that starts with `chatcmpl-blocked`. The header is checked
-    first; the id is the fallback for a client that drops headers.
+    and a completion id that starts with one of `REFUSAL_ID_PREFIXES`. The header is
+    checked first; the id is the fallback for a client that drops headers.
     """
     headers = (getattr(resp, "_hidden_params", None) or {}).get("additional_headers") or {}
     for name, value in headers.items():
         if name.lower().endswith("x-highflame-policy-decision"):
             return str(value).lower() == "deny"
-    return str(getattr(resp, "id", "") or "").startswith("chatcmpl-blocked")
+    return str(getattr(resp, "id", "") or "").startswith(REFUSAL_ID_PREFIXES)
 
 
 def _require_keys() -> None:
