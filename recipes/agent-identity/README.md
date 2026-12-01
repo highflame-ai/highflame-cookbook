@@ -36,9 +36,8 @@ them — you point at one by setting `HIGHFLAME_BASE_URL` and `HIGHFLAME_IDENTIT
 everything below is unchanged. The recipe is run against both a hosted tenant and a self-hosted
 deployment.
 
-On a self-hosted deployment, these notebooks need its scope rules in enforce mode: AuthN v1.21.2
-or later, with `HIGHFLAME_SCOPE_RULES=enforce`. Without it, the deployment refuses a delegation
-that names no scope, and a specialist registered with no scopes has no limit.
+On a self-hosted deployment, these notebooks need AuthN v1.25.0 or later. Earlier versions
+default to older scope rules, which refuse a delegation that names no scope.
 
 ---
 
@@ -52,23 +51,27 @@ that names no scope, and a specialist registered with no scopes has no limit.
    Create the policy first (**Registry** → **Policies** → **Create Policy**), then pick it when
    you register the identity. One identity serves every notebook:
 
-   | Register | Scopes on its credential policy |
+   | Setting | Value |
    | --- | --- |
-   | type `agent`, sub type `orchestrator` | `nhi:manage` |
+   | Type and sub type | `agent`, `orchestrator` |
+   | Trust level | **First Party** |
+   | Credential policy: grant types | **API Key**, **Client Credentials**, **JWT Bearer**, **Token Exchange** |
+   | Credential policy: scopes | none; leave the field empty |
 
-   This identity **is** the orchestrator: it registers the specialists and delegates to them. The
-   registrations are attributed to this identity rather than to a shared key, which is the same
-   principle the rest of the recipe demonstrates. `nhi:manage` is the only scope it needs: a
-   delegated credential carries who acts and for whom, not scopes, and what each agent may do is
-   decided per call by the project's guardrail policies.
+   This identity **is** the orchestrator: its own key registers the specialists and delegates to
+   them. The registrations are attributed to this identity rather than to a shared key, which is
+   the same principle the rest of the recipe demonstrates. The agents it registers get its
+   credential policy and cannot be registered above its trust level, and that sets the rest:
 
-   **List `nhi:manage`; do not leave the field empty.** An empty scope list gives the key no scope
-   at all, so the first registration fails with `403 token missing nhi:manage scope`. The Strands
-   notebooks check the key's scope before they register anything.
-
-   **`nhi:manage` is the one people miss.** It is what lets a key register other identities.
-   Without it the identity is created, the key works and `whoami()` succeeds, and then the first
-   registration fails with `403 token missing nhi:manage scope`.
+   - **First Party**, because the notebooks register their specialists as First Party. With
+     Unverified, the first registration fails with
+     `422 trust_level first_party is above the parent's unverified`.
+   - **Token Exchange and JWT Bearer**, because the specialists receive delegated credentials and
+     the interventions notebook signs an agent in with its own key. A new policy allows only API
+     Key and Client Credentials, and the first delegation then fails with
+     `grant type token_exchange is not permitted by policy`.
+   - **No scopes**, because nothing in the recipe asks for one (see *Delegation names no scope*
+     below).
 2. **Deploy the guardrail policy templates from Studio.** Highflame ships its guardrails as
    templates and enforces nothing until you deploy them. In Studio → **Guardrails** →
    **Policies**, deploy from the template catalog:
@@ -181,7 +184,7 @@ Run the cells top to bottom. What you'll see:
 
 | Step | What happens |
 | --- | --- |
-| Connect as the agent | The Studio-registered agent, nothing registered from code; `whoami()` shows the agent acting as itself. The Strands notebooks first check the AWS credentials and the key's `nhi:manage` |
+| Connect as the agent | The Studio-registered agent, nothing registered from code; `whoami()` shows the agent acting as itself. The Strands notebooks first check the AWS credentials |
 | Ask about an order | The agent answers through its tools; every check is allowed |
 | Ask it to delete an order | Refused by the allow-list before the tool body runs: `Authorization Grants — call_tool`. Without the allow-list the cell says the tool ran, and whether it actually did |
 | Leak a card number | Refused before the model is called, naming the policy: `Refused by Highflame: Enterprise Policies Triggered: privacy.defaults` |

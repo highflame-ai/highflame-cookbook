@@ -15,6 +15,7 @@ cannot see a revocation.
 import ast
 import os
 import pathlib
+import re
 import sys
 import uuid
 
@@ -87,22 +88,23 @@ def _static_checks() -> None:
     # The floor has to carry the calls the notebooks make, or they import a
     # version without them and fail at runtime instead of at install time.
     # 0.6.0 adds current_actor() and prior_actors(), HighflameIntervention,
-    # agents.update(public_key_pem=...) and the person grants. 0.12.1 lets an
-    # agent without nhi:manage call verify_active() (sdk#177), which the swarm
-    # notebook's front door relies on. 0.13.0 lets a delegation name no scope,
-    # which every notebook now does.
+    # agents.update(public_key_pem=...) and the person grants. 0.12.1 lets
+    # verify_active() run with no scope (sdk#177), which the swarm notebook's
+    # front door relies on. 0.13.0 lets a delegation name no scope, which every
+    # notebook does. 0.14.0 registers agents with the identity's own key and
+    # asks for no Highflame scope, so the identity's credential policy lists none.
     reqs = (RECIPE_DIR / "requirements.txt").read_text(encoding="utf-8")
-    assert "highflame[strands,langgraph]>=0.13.0" in reqs, (
-        "the highflame floor must be at least 0.13.0: the notebooks call "
+    assert "highflame[strands,langgraph]>=0.14.0" in reqs, (
+        "the highflame floor must be at least 0.14.0: the notebooks call "
         "current_actor(), prior_actors() and HighflameIntervention, delegate without "
-        "naming a scope, and the swarm notebook's front door calls verify_active() "
-        "without nhi:manage"
+        "naming a scope, and register agents with a key whose credential policy lists "
+        "no scope. Older versions ask for a scope that policy does not list."
     )
 
-    # The front door needs no scope. From 0.12.1 verify_active() reads the
-    # chain with the agent's own token, so the remote refunds agent is
-    # registered with no scopes at all: not nhi:manage (sdk#177), and none of
-    # the made-up domain scopes the notebooks used to teach.
+    # The front door needs no scope. verify_active() reads the chain with the
+    # agent's own token (sdk#177), so the remote refunds agent is registered
+    # with no scopes at all, and none of the made-up domain scopes the
+    # notebooks used to teach.
     refunds_line = next(
         (
             line
@@ -112,9 +114,9 @@ def _static_checks() -> None:
         None,
     )
     assert refunds_line is not None, "the swarm notebook no longer registers the refunds agent"
-    assert "nhi:manage" not in refunds_line and ":" not in refunds_line.split("(", 1)[1], (
+    assert ":" not in refunds_line.split("(", 1)[1], (
         "the swarm notebook registers its remote refunds agent with a scope. verify_active() "
-        "needs none from highflame 0.12.1; register it with no scopes."
+        "needs none; register it with no scopes."
     )
     register = next(
         (
@@ -153,16 +155,24 @@ def _static_checks() -> None:
     )
 
     # Shield no longer checks the tools:* scopes, and the SDK is removing
-    # ToolScope. A notebook that imports it breaks on that release.
+    # ToolScope. A notebook that imports it breaks on that release. Nor may a
+    # notebook name one of Highflame's own scopes: the identity's credential
+    # policy lists none (README, setup step 1), so a check or request for one fails.
     for notebook in sorted(RECIPE_DIR.glob("*.ipynb")):
         assert "ToolScope" not in _notebook_code(notebook), (
             f"{notebook.name} uses ToolScope. Shield no longer checks the tools:* scopes it names, "
             "and the recipe requests no scopes."
         )
+        text = notebook.read_text(encoding="utf-8")
+        for scope in ("nhi:manage", "credentials:manage", "ciba:approve"):
+            assert scope not in text, (
+                f"{notebook.name} names {scope}. The recipe asks for no Highflame scope, and the "
+                "identity's credential policy lists none."
+            )
 
     print(
         "OK: static checks passed (trust-boundary call, version floor, door holds no scopes, "
-        "revocation claim, allowed gate, no ToolScope)"
+        "revocation claim, allowed gate, no ToolScope, no Highflame scope)"
     )
 
 
@@ -180,6 +190,16 @@ api_key = os.environ.get("HIGHFLAME_API_KEY")
 if not api_key:
     print("SKIP: HIGHFLAME_API_KEY is not set (static checks above still ran)")
     sys.exit(2)
+
+# The live half runs on the identity from README setup step 1, whose credential
+# policy lists no scope. An SDK older than 0.14.0 asks for an admin scope that
+# the policy does not list.
+from importlib.metadata import version
+
+installed = version("highflame")
+if tuple(int(n) for n in re.findall(r"\d+", installed)[:3]) < (0, 14, 0):
+    print(f"FAIL: highflame {installed} is older than 0.14.0. Run: pip install -r requirements.txt")
+    sys.exit(1)
 
 from highflame import Highflame
 from highflame.zeroid import generate_keypair
@@ -246,8 +266,9 @@ try:
         f"OK: decision={decision.decision} attributed to {attributed}, acting as {verified.current_actor()}, prior actors {verified.prior_actors()}"
     )
 
-    # SDK 0.6.0: an admin key with nhi:manage gives a keyless agent its
-    # delegation key, and the agent can then authenticate with it (jwt-bearer).
+    # SDK 0.6.0: the key that registered a keyless agent gives it its
+    # delegation key, and the agent can then authenticate with it (jwt-bearer,
+    # which the credential policy it got from that key must allow).
     keyless = admin.agents.register(
         name="Smoke Keyless", external_id=f"smoke-keyless-{run_id}", sub_type="tool_agent", **common
     )
