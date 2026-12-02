@@ -211,7 +211,26 @@ from highflame.zeroid.errors import TokenRevokedError
 from highflame.integrations.langgraph import HighflameMiddleware  # noqa: F401
 from highflame.integrations.strands import HighflameIntervention
 
-admin = Highflame(api_key=api_key)
+# The deployment: the hosted service unless HIGHFLAME_BASE_URL and
+# HIGHFLAME_IDENTITY_URL point elsewhere, as the README's "Which deployment?"
+# says. The SDK reads no environment variables itself, so pass them in.
+deployment = {}
+if os.environ.get("HIGHFLAME_BASE_URL"):
+    deployment["base_url"] = os.environ["HIGHFLAME_BASE_URL"]
+if os.environ.get("HIGHFLAME_IDENTITY_URL"):
+    deployment["identity_base_url"] = os.environ["HIGHFLAME_IDENTITY_URL"]
+    deployment["token_url"] = os.environ.get(
+        "HIGHFLAME_TOKEN_URL", os.environ["HIGHFLAME_IDENTITY_URL"].rstrip("/") + "/oauth2/token"
+    )
+elif os.environ.get("HIGHFLAME_TOKEN_URL"):
+    deployment["token_url"] = os.environ["HIGHFLAME_TOKEN_URL"]
+
+
+def client(**credentials):
+    return Highflame(**deployment, **credentials)
+
+
+admin = client(api_key=api_key)
 # Built, not used: it raises ImportError when Strands has no interventions API,
 # which the interventions notebook needs and a bare import does not check.
 HighflameIntervention(admin)
@@ -242,7 +261,7 @@ try:
     )
     created.append(specialist.agent.id)
 
-    orchestrator_client = Highflame(api_key=orchestrator.api_key)
+    orchestrator_client = client(api_key=orchestrator.api_key)
     delegated = orchestrator_client.tokens.delegate_to(
         wimse_uri=specialist.agent.wimse_uri,
         private_key_pem=private_key_pem,
@@ -252,7 +271,7 @@ try:
     assert verified.external_id == specialist.agent.external_id, "credential names the wrong agent"
     assert verified.current_actor() == specialist.agent.wimse_uri, "the specialist is not the acting party"
 
-    decision = Highflame(access_token=delegated.access_token).guard.evaluate_prompt(
+    decision = client(access_token=delegated.access_token).guard.evaluate_prompt(
         "What's the status of order 1042?", session_id=f"smoke-{run_id}"
     )
     attributed = decision.agent_identity.external_id if decision.agent_identity else None
@@ -299,8 +318,12 @@ try:
     still_verifies = orchestrator_client.tokens.verify(delegated.access_token)
     assert still_verifies.jti == verified.jti
 
+    # The live check runs as a caller that is still active, as a trust boundary
+    # does: the README identity. The orchestrator's own client cannot make it,
+    # because its credential was revoked with it, and AuthN refuses that caller
+    # (401) before it looks at the credential being checked.
     try:
-        orchestrator_client.tokens.verify_active(delegated.access_token)
+        admin.tokens.verify_active(delegated.access_token)
     except TokenRevokedError as exc:
         print(
             "OK: after deactivating the orchestrator, verify_active() refused the "
