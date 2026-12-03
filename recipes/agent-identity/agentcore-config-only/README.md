@@ -59,7 +59,8 @@ sequenceDiagram
 | AWS connector with its linking permissions | Studio → Settings → Identity providers → Discover agents | Admin |
 | Adopt and activate the agent, or first contact | Studio → Registry | Admin |
 | A credential policy that allows **Client Credentials** | Studio → Registry → Credential Policies | Admin |
-| A guardrail for secrets, and a tool policy for `export_customers` | Studio → AI Gateway → Policies | Admin |
+| AWS Bedrock, with your region's endpoint | Studio → AI Gateway → LLM Providers | Admin |
+| A guardrail for secrets, and a tool policy for `export_customers`, both in **Enforce** mode | Studio → AI Gateway → Policies | Admin |
 
 ## Run it
 
@@ -124,13 +125,20 @@ project's default credential policy must allow Client Credentials. It needs allo
 you set `HIGHFLAME_SCOPES`, and then it must list each of them. This pre-approves every role in the
 account, so use it only for an account that one team controls.
 
-### 5. Add the policies
+### 5. Set up the gateway
 
-In **AI Gateway → Policies**:
+In the project the agent belongs to:
 
-- a **Data Protection** policy that refuses credentials and API keys in a prompt;
-- a tool policy that forbids `export_customers`: **Call Tool**, then **Tool Name** equals
-  `export_customers`, with no MCP server, so that it applies to the LLM gateway.
+- **AI Gateway → LLM Providers:** configure **AWS Bedrock** with your region's endpoint, for example
+  `https://bedrock-runtime.us-east-1.amazonaws.com`. Without it, the gateway refuses the model call
+  with `unknown provider 'bedrock'`.
+- **AI Gateway → Policies → Data Protection:** deploy the **Secrets Detection** template.
+- **AI Gateway → Policies → Tool Permissioning:** create a policy with one **Forbid** rule: **Call
+  Tool**, where **Tool Name** equals `export_customers`, with no MCP server, so that it applies to the
+  LLM gateway.
+
+Choose **Enforce** for both policies. A new policy starts in **Monitor**, which records a violation
+and lets the request through.
 
 ### 6. Try it, and run the smoke test
 
@@ -153,7 +161,24 @@ python deploy.py destroy acme_crm_agent
 python deploy.py teardown
 ```
 
-In Highflame, deactivate the agent, and disable the AWS issuer if nothing else uses it.
+In Highflame, open the agent's **Credentials** tab and remove its link under **IdP sign-in links**,
+then deactivate the agent. Disable the AWS issuer if nothing else uses it.
+
+> **Remove the link before you deploy the same name again.** A new runtime with the same name gets
+> the same execution role, and a deactivated agent keeps its link to that role. Highflame then
+> answers for the old agent and refuses every token (`agent identity is deactivated`), while the new
+> agent shows **Not linked**. After you remove the old link, choose **Sync now** on the AWS
+> connector, and the new agent gets its own link. If that link says **Turned off by an admin**,
+> choose **Turn on**.
+
+## When AgentCore says "Error parsing ClientCredentials response"
+
+AgentCore Identity reports every refusal from Highflame this way. Check, in order:
+
+1. The agent is **Active** (Registry → the agent → **Lifecycle**).
+2. Its **Credentials** tab shows the link to the runtime's execution role, turned on.
+3. The AWS issuer is enabled, and lists your Highflame issuer's `/oauth2/token` as an audience.
+4. The agent's credential policy allows **Client Credentials**.
 
 ## Where "configuration only" does not fully hold
 

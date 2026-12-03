@@ -257,6 +257,10 @@ def destroy(name: str) -> None:
         print(f"Deleted role {role}.")
     except ClientError as e:
         print(f"Role {role}: {e.response['Error']['Code']}")
+    # A runtime deployed again under this name gets the same role ARN, and the old agent keeps
+    # its link to it until someone removes the link (see the README's "Clean up").
+    print(f"\nIn Highflame, remove the agent's link to arn:aws:iam::{ACCOUNT}:role/{role}\n"
+          "(the agent's Credentials tab, IdP sign-in links), then deactivate the agent.")
 
 
 def teardown() -> None:
