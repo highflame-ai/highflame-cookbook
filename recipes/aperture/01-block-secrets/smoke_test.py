@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""CI smoke for 01 — block a credential leak via the Aperture pre_request hook.
+"""CI smoke for 01 — block a credential leak at Aperture's pre_request stage.
 
-Sends the exact Aperture `pre_request` payload for a prompt containing (fake) AWS keys
-and asserts Highflame returns a block. Runs against live prod/SaaS.
+Sends a `pre_request` payload whose prompt carries (fake) AWS keys and asserts that a
+policy blocks it. Runs against live prod/SaaS.
 
-Exit codes: 0 = pass (or policy-not-active warning), 1 = unexpected, 2 = skipped.
-This is the entrypoint the cookbook's scheduled CI invokes with a canary tenant's key.
+Exit codes: 0 = pass, 1 = failed, 2 = skipped (HIGHFLAME_API_KEY not set).
+An `allow` fails the test. Set ALLOW_MISSING_POLICY=1 to turn that into a warning
+(exit 0) for a tenant that has not deployed the policy yet.
 """
 from __future__ import annotations
 
@@ -14,26 +15,55 @@ import sys
 
 from aperture_event import LEAK, aperture_pre_request, post_event
 
+BRAND = "Highflame Security"
+# Part of the message the recipe tells you to set on the policy.
+EXPECTED_TEXT = "violated Enterprise Policy"
+# Highflame's answer when it could not check the call and the fail posture is closed.
+FAIL_POSTURE_TEXT = "could not check this action"
+
+
+def check_block(resp: dict) -> int:
+    """0 when a policy blocked the request; 1 for anything else."""
+    action = resp.get("action")
+    code = resp.get("reason_code") or ""
+    message = resp.get("message") or ""
+
+    if action == "block":
+        if code.startswith("identity_"):
+            print(
+                f"FAIL blocked by the identity gate ({code}), not by a policy. Set "
+                "HIGHFLAME_APERTURE_LOGIN to a member's email (see ../README.md#identity--access)."
+            )
+            return 1
+        if code or FAIL_POSTURE_TEXT in message:
+            print(f"FAIL blocked without a policy decision (reason_code={code!r}): {message!r}")
+            return 1
+        if EXPECTED_TEXT.lower() in message.lower() or BRAND in message:
+            print(f"PASS leak blocked -> {message!r}")
+            return 0
+        print(f"FAIL block message has neither the policy text nor the Highflame brand: {message!r}")
+        return 1
+
+    if action == "allow":
+        if os.environ.get("ALLOW_MISSING_POLICY") == "1":
+            print("WARN leak was allowed (ALLOW_MISSING_POLICY=1): is a secrets policy in enforce mode?")
+            return 0
+        print(
+            "FAIL leak was allowed. Deploy a secrets policy in enforce mode for this key's "
+            "project, or set ALLOW_MISSING_POLICY=1."
+        )
+        return 1
+
+    print(f"FAIL unexpected response: {resp}")
+    return 1
+
 
 def main() -> int:
     if not os.environ.get("HIGHFLAME_API_KEY"):
         print("SKIP: HIGHFLAME_API_KEY not set.")
         return 2
 
-    resp = post_event(aperture_pre_request(LEAK))
-    action = resp.get("action")
-
-    if action == "block":
-        print(f"PASS leak blocked -> {resp.get('message')!r}")
-        return 0
-    if action == "allow":
-        print(
-            "WARN leak was allowed — is a block-secrets policy active in enforce mode, "
-            "and an Overwatch baseline-permit loaded, for this tenant?"
-        )
-        return 0  # not a hard failure: tenant may run monitor mode or lack the policy
-    print(f"FAIL unexpected response: {resp}")
-    return 1
+    return check_block(post_event(aperture_pre_request(LEAK)))
 
 
 if __name__ == "__main__":

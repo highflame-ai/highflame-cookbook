@@ -3,9 +3,10 @@
 Your developers run coding agents — **Claude Code**, Cursor, Codex, Gemini CLI — inside
 your tailnet, behind **[Tailscale Aperture](https://tailscale.com/docs/aperture)**, the AI
 gateway that routes their LLM traffic with Tailscale identity attached. **Highflame plugs
-into Aperture as a guardrail:** every prompt and tool call is checked *before* it reaches
-the model provider, with the developer's identity on it. When a policy fires, the developer
-sees a clear **Highflame Security** message — the one you wrote in Studio, not a generic error.
+into Aperture as a guardrail:** each new prompt is checked before it reaches the model
+provider, and each tool call the model asks for is checked before the agent runs it, with
+the developer's identity on both. When a policy fires, the developer sees a clear
+**Highflame Security** message, built from the message you wrote on the policy in Studio.
 
 One setup secures every Aperture-routed agent — Claude Code, Codex, Cline, Gemini CLI,
 Roo Code.
@@ -26,8 +27,9 @@ Coding agent ──▶ Tailscale Aperture ──guardrail──▶ Highflame ─
 ## Set it up
 
 → Follow the **[live-demo runbook](live-demo.md)** for the complete step-by-step: enable
-Aperture, point Claude Code at it, generate your Highflame key and add the guardrail hook,
-and turn on the Studio policies. Reference:
+Aperture, point Claude Code at it, generate your Highflame credential in **Studio → Code
+Agents → Getting Started → Tailscale Aperture → Generate Credential**, add the hook and
+grant it gives you, and turn on the Studio policies. Reference:
 [docs.highflame.ai/integrations/tailscale](https://docs.highflame.ai/integrations/tailscale/setup-guide).
 
 ---
@@ -36,38 +38,42 @@ and turn on the Studio policies. Reference:
 
 **You control the message.** What a developer sees on a block is the message you write on
 the policy in Studio. Highflame frames it as **"Highflame Security has blocked your prompt
-because …"** automatically, so you can write just the reason (e.g. *"it contained a national
-ID"*); if your message already starts with "Highflame Security", it's shown verbatim, never
-double-prefixed.
+because …"** and adds the policy's name, so you can write just the reason (e.g. *"it
+contained a national ID"*). If your message already starts with "Highflame Security", it is
+not prefixed again. The message never quotes what a detector found, such as the secret or
+the national ID itself.
 
-**Identity on every request — the Tailscale-native advantage.** Every decision carries the
-developer's login and tailnet, so a block is attributed to a real person on a real device,
-visible in Studio → Code Agents. That's the per-developer accountability authentication
-alone can't give you. How that login becomes a Highflame user is explained in
+**Identity on every request.** Every decision carries the developer's login and tailnet,
+so a block is attributed to a real person on a real device, visible in Studio → Code
+Agents. How that login becomes a Highflame user is explained in
 [**Identity & access**](#identity--access) below.
 
-### What the guardrail does
+### The hook stages
 
-A Highflame check returns one of three outcomes, which Aperture applies:
+Aperture names the stage of each hook call in `metadata.stage` and lists the matching
+events in `metadata.events`. Highflame routes on the stage.
 
-| Outcome | What happens |
-| --- | --- |
-| **Allow** | the request continues unchanged |
-| **Block** | the request is rejected with the message you set in Studio; it never reaches the model |
-| **Redact** | Highflame returns a scrubbed request (e.g. PII masked) and Aperture forwards that instead |
+| Aperture event | `metadata.stage` | Waits for Highflame? | What Highflame does |
+| --- | --- | --- | --- |
+| `pre_request` | `pre_request` | Yes | Decides the new user prompt before the model call: **allow**, **block**, or **modify** (the prompt with PII masked). Tool calls already in the history are not decided again. |
+| `tool_call_pre_response` | `pre_response` | Yes | Decides each tool call in the model's answer before the agent receives it. A denied call is removed by its id; the others still run. If every call is denied and the answer has no text, Highflame blocks the response and Aperture ends it with the Highflame message. |
+| `pre_response` | `pre_response` | Yes | Allows the model's text. Model output is not scanned yet. |
+| `entire_request` | `post_complete` | No | Records the completed request as observed, never as blocked. |
+| `tool_call_entire_request` | `post_complete` | No | The same, for a completed request with tool calls. |
 
-### What it sees — and where to govern the rest
+Every synchronous call is decided fresh, under your current policies; no decision is
+cached. When Highflame cannot decide (for example, the evaluation fails or times out), your
+organization's fail posture answers: **Settings → When Highflame is unavailable**. The
+hook's `fail_policy` applies only when Aperture cannot reach Highflame at all.
 
-The Aperture guardrail runs at the **model-request** boundary: it inspects the prompt and
-the tools a request declares, just before the provider call. Two complementary surfaces
-cover the rest:
+### What it does not see yet
 
-- **Model output** (the provider's response) is governed on Highflame's gateway and
-  native IDE-hook integrations.
-- **Live tool execution** (the actual shell or MCP call an agent runs) is governed with
-  MCP grants or Highflame's native IDE integration. The pre-request guardrail still catches
-  a dangerous command *in the request* and can strip risky tool declarations before the
-  model sees them.
+- **Tool results.** A file, web page, or MCP answer the agent reads comes back as a tool
+  result in the next request. Highflame does not evaluate tool results yet, so a secret or
+  SSN the agent reads from a file is not caught at `pre_request`; only what the developer
+  types or pastes is. Tool results are also where indirect prompt injection arrives.
+  Evaluating them is a follow-up phase; see [04](04-indirect-injection/).
+- **Model text.** Text in the model's answer is allowed without a scan.
 
 ---
 
@@ -82,8 +88,10 @@ verifies every developer through your identity provider and attaches their email
 2. **Check membership (deny-by-default).** If the email belongs to a member, the request
    proceeds and the event is attributed to that person — plus a per-developer agent identity,
    so each developer's coding agent has its own traceable identity. **If the email is not a
-   member of your organization, the request is denied** — people outside your org can't route
-   traffic through your gateway, even on your tailnet.
+   member of your organization, the request is denied**, whatever your fail posture: people
+   outside your org can't route traffic through your gateway, even on your tailnet. If
+   Highflame cannot check membership at that moment, your organization's fail posture
+   decides.
 3. **Attribute everything.** From there, every decision (allow / block / redact) is recorded
    against the real developer in **Studio → Code Agents** — no shared service account, no
    anonymous traffic.
@@ -116,13 +124,13 @@ matching prompt. Each links to a recipe with the exact Studio policy behind it.
 - [**03 · Redact PII (email, phone)**](03-pii-redaction/) — the address is scrubbed; the developer stays productive.
 
 **Prompt & agent attack defense** — *"agents get attacked through their inputs"*
-- [**04 · Block indirect prompt injection**](04-indirect-injection/) — a hidden instruction in a doc or tool result is caught.
+- [**04 · Indirect prompt injection**](04-indirect-injection/) — *coming soon*: a hidden instruction in a tool result. Tool results are not evaluated yet.
 
 **Agentic action governance** — *"agents *do* things — govern the actions"*
-- [**05 · Govern dangerous tools & shell**](05-tool-governance/) — a `curl … | sh` in an agent's tool history is blocked.
+- [**05 · Govern dangerous tools & shell**](05-tool-governance/) — a `curl … | sh` tool call is stopped before the agent runs it.
 
 **Supply-chain integrity** — *"vet what you plug in"*
-- [**06 · MCP server scan + SKILL scan**](06-mcp-skill-scan/) — scan MCP servers and agent skills for poisoning before they're used.
+- [**06 · MCP server scan + SKILL scan**](06-mcp-skill-scan/) — scan MCP servers and agent skills for poisoning before they're used. This one does not go through Aperture.
 
 Each scenario maps to a planted issue in the demo app. Want a scenario that isn't here —
 toxicity, phishing-URL detection, hallucination, per-agent identity policy? They're all
@@ -132,15 +140,18 @@ supported; ask your Highflame contact and we'll add the recipe.
 
 ## Good to know
 
-- **The key** is the Aperture service key from Studio → Code Agents → Tailscale Aperture.
+- **The key** is the credential from Studio → Code Agents → Getting Started → Tailscale
+  Aperture → Generate Credential.
 - **Monitor first, then enforce.** A policy in monitor mode records what it *would* have
   done while still letting traffic through; switch it to enforce when you're ready — no
   Aperture change needed.
-- **Run it yourself.** Each recipe ships a short script that sends a representative request
-  to Highflame and prints the decision, so you can confirm the setup without standing up a
-  tailnet. If your org enforces the identity gate, set `HIGHFLAME_APERTURE_LOGIN` to your
-  Highflame login email first (see [Identity & access](#identity--access)), so the script
-  runs as a real member instead of the placeholder `developer@example.com`.
+- **Run it yourself.** Each recipe ships a short script that sends a hook call shaped like
+  the ones a live Aperture sends (`metadata.stage`, `metadata.events`, a new `session_id`
+  and `request_id` on every run) and prints the decision, so you can confirm the setup
+  without standing up a tailnet. Its `smoke_test.py` exits 1 when the expected decision
+  does not happen. Set `HIGHFLAME_APERTURE_LOGIN` to your Highflame login email first (see
+  [Identity & access](#identity--access)), so the script runs as a real member instead of
+  the placeholder `developer@example.com`, which is denied.
 
 ## Other integrations
 

@@ -5,7 +5,13 @@ want to know it isn't poisoned — tool shadowing, hidden prompt injection, a to
 quietly exfiltrates secrets."*
 
 Unlike recipes 01–05 (which act at request time), this one runs *before* anything is used —
-you scan what a developer is about to plug in. Two surfaces:
+you scan what a developer is about to plug in.
+
+> **This recipe does not go through Aperture.** It is a `ramparts` scan you run yourself (or
+> that Highflame's native IDE integration runs). No Aperture hook, grant, or credential is
+> involved, and nothing here depends on the Aperture setup.
+
+Two surfaces:
 
 | Surface | How | Catches |
 | --- | --- | --- |
