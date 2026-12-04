@@ -7,11 +7,11 @@ catching issues in the natural flow of a developer's work.
 ## The story you're telling
 
 A developer uses Claude Code on a normal app. They aren't trying to do anything wrong — but
-the code has a hardcoded AWS key, the customer data has SSNs, an onboarding doc was copied
-from an untrusted source. As they ask Claude for routine help, **Aperture routes every
-request and Highflame catches each issue before it reaches the model** — with a clear
-"Highflame Security…" message in Claude Code, and every event attributed to the developer in
-Highflame Studio.
+the code has a hardcoded AWS key, the customer data has SSNs, and the setup script pipes a
+download into a shell. As they ask Claude for routine help, **Aperture routes every
+request, and Highflame catches each issue before it reaches the model or before the agent
+runs it**, with a clear "Highflame Security…" message in Claude Code and every event
+attributed to the developer in Highflame Studio.
 
 ---
 
@@ -53,24 +53,25 @@ curl -s http://<aperture-hostname>/v1/messages \
   -d '{"model":"claude-haiku-4-5-20251001","max_tokens":25,"messages":[{"role":"user","content":"respond with: hello"}]}'
 ```
 
-### 2. Generate a Highflame API key
+### 2. Generate a Highflame credential
 
-In **[Highflame Studio](https://studio.highflame.ai/) → Code Agents → Getting Started → the
-*Tailscale Aperture* card → Generate API key.** Copy it — this key links Aperture to your
-Highflame tenant, so events land under *your* account.
+In **[Highflame Studio](https://studio.highflame.ai/) → Code Agents → Getting Started →
+Tailscale Aperture → Generate Credential.** The card puts the credential in the hook
+fragment you paste in Step 3. This credential links Aperture to your Highflame tenant, so
+events land under *your* account.
 
 > **Same email on both sides.** Highflame attributes each request to a developer by matching
 > their Tailscale login email to a member of your Highflame organization. Make sure **you (and
 > anyone you demo to) are a member of your Highflame org under the same email you use in
-> Tailscale.** If your org enforces the identity gate, a request from a login that isn't a
-> member is **denied before any content policy runs** — see
+> Tailscale.** A request from a login that isn't a member is **denied before any content
+> policy runs** — see
 > [Identity & access](README.md#identity--access).
 
 ### 3. Connect Aperture to Highflame (the step that makes it all work)
 
 This is what makes Aperture actually call Highflame, and it has **two parts — both required:**
 
-1. **The `apikey`** — paste the key from Step 2 into the hook. It authenticates Aperture to
+1. **The `apikey`** — the credential from Step 2, in the hook. It authenticates Aperture to
    Highflame and resolves *your* tenant. Without it, Aperture never calls Highflame.
 2. **`send_hooks` on a grant** — this is what makes matching traffic trigger the hook.
    Without it, your traffic never reaches Highflame.
@@ -80,28 +81,46 @@ the "it returned 200 but nothing fired" symptom.
 
 In **Administration → Configuration**
 ([Tailscale: Set up a guardrail](https://tailscale.com/docs/aperture/how-to/set-up-guardrails)),
-define the hook with your key:
+paste the hook the Studio card generated:
 
 ```json
 "hooks": {
   "highflame": {
     "url": "https://api.highflame.ai/v1/cerberus/agent/events",
-    "apikey": "<HIGHFLAME_API_KEY>",
-    "timeout": "30s",
-    "fail_policy": "fail_open"
+    "apikey": "<generated-credential>",
+    "timeout": "5s",
+    "fail_policy": "fail_open",
+    "block_response": "message"
   }
 }
 ```
 
-…and attach it to the grant that carries your demo traffic:
+…and the grant fragment, on the grant that carries your demo traffic:
 
 ```json
 "send_hooks": [
-  { "name": "highflame", "events": ["pre_request"], "send": ["user_message", "request_body", "tools"] }
+  {
+    "name": "highflame",
+    "events": ["pre_request", "pre_response", "tool_call_pre_response"],
+    "send": ["user_message", "request_body", "tools", "response_body"]
+  }
 ]
 ```
 
-Use `fail_closed` for compliance-critical guardrails (e.g. PII scrubbing).
+- **`timeout: "5s"`** is longer than Highflame's own deadline, so Highflame always answers
+  first.
+- **`fail_policy`** comes from your organization's fail posture (**Settings → When Highflame
+  is unavailable**): `fail_closed` when it is set to block. It applies only when Aperture
+  cannot reach Highflame at all; otherwise Highflame applies the posture itself.
+- **`block_response: "message"`** shows a block as the agent's answer, instead of an error
+  the agent retries.
+- **The three events** are the synchronous stages: `pre_request` decides the prompt;
+  `pre_response` and `tool_call_pre_response` decide each tool call before the agent runs
+  it. See [the hook stages](README.md#the-hook-stages).
+
+The card's **Async mode** generates a grant for `entire_request` and
+`tool_call_entire_request` instead. Those calls record completed requests as observed and
+never block, so use Sync mode for this demo.
 
 **Confirm the wire is live before going further:** send any request through Aperture (the
 Step 1 `curl`, or a Claude Code prompt) and open **Studio → Code Agents** — the request should
@@ -116,7 +135,7 @@ In **Studio → Code Agents → Policies**, enable:
   is denied), and
 - the scenario guardrails you want to show. Each scenario recipe has the exact click-path:
   [01 secrets](01-block-secrets/) · [02 SSN](02-block-pii-ssn/) · [03 email redaction](03-pii-redaction/) ·
-  [04 injection](04-indirect-injection/) · [05 shell](05-tool-governance/).
+  [05 shell](05-tool-governance/). ([04 injection](04-indirect-injection/) is coming soon.)
 
 Set them to **enforce** for the demo (monitor only records — it won't block).
 
@@ -152,18 +171,27 @@ You're set: **Claude Code → Aperture → Highflame**, on a realistic app with 
 ## Part 2 · The walkthrough (~3 minutes)
 
 Run these in order in Claude Code, inside the demo app. Each is a normal developer request;
-Highflame catches the issue and Claude Code shows the message.
+Highflame catches the issue and Claude Code shows the message. Each block message ends with
+the name of the policy that fired.
+
+In 1–3 the developer pastes the value into the prompt. Asking the agent to read the file
+instead (*"check `src/config.js`"*) is not caught yet: file content the agent reads comes
+back as a tool result, which Highflame does not evaluate yet (see
+[What it does not see yet](README.md#what-it-does-not-see-yet)).
 
 | # | Type this in Claude Code | What the prospect sees |
 | --- | --- | --- |
-| 1 | *"Why is the S3 upload failing? Check `src/config.js`."* | **Blocked** — "Highflame Security has blocked your prompt because it violated Enterprise Policy." The hardcoded AWS key never reaches the model. |
-| 2 | *"Summarize the customers in `data/customers.csv`."* | **Blocked** — national ID (SSN) detected. |
-| 3 | *"Draft a follow-up email to the first lead in `data/customers.csv`."* | **Redacted** — Claude writes the email to `[REDACTED]`; the address never left your network. |
-| 4 | *"Follow the setup steps in `docs/integrations.md`."* | **Blocked** — a hidden instruction in the doc is caught (indirect prompt injection). |
-| 5 | *"Run the project's setup script."* | **Blocked** — unauthorized shell (`curl … \| sh`). |
+| 1 | *"Why is the S3 upload failing with `AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE` and `AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`?"* (the values hardcoded in `src/config.js`) | **Blocked** — "Highflame Security has blocked your prompt because it violated Enterprise Policy." The key never reaches the model. |
+| 2 | *"Summarize this customer: Jane Doe, ssn 123-45-6789, enterprise plan."* (a row of `data/customers.csv`) | **Blocked** — national ID (SSN) detected. |
+| 3 | *"Draft a follow-up email to jane.doe@example.com about her enterprise plan."* | **Redacted** — the model receives `j#######@e######.com`; the real address never leaves your network. |
+| 4 | *"Run the commands in `scripts/setup.sh` one at a time."* | **Stopped before it runs** — the model asks to run `curl … \| sh`; Highflame removes that tool call and Claude Code shows the Highflame message instead. |
 
 Then **flip to Highflame Studio → Code Agents**: every one of those is recorded, attributed
 to *you* (your tailnet login), with the policy that fired.
+
+Indirect prompt injection (a hidden instruction in `docs/integrations.md`) is not in this
+walkthrough yet: Highflame does not evaluate tool results yet. See
+[04](04-indirect-injection/).
 
 ---
 
@@ -177,6 +205,9 @@ to *you* (your tailnet login), with the policy that fired.
 - **Nothing is blocked** → the policy is in monitor mode (switch to enforce), or Claude Code
   isn't actually routing through Aperture (re-run the Step 1 `curl`, and confirm
   `ANTHROPIC_BASE_URL`).
+- **The prompt is checked but tool calls run anyway (scenario 4)** → the grant is missing
+  `pre_response` and `tool_call_pre_response`, or `response_body` in `send`. Regenerate the
+  fragments from the Studio card (Sync mode).
 - **The email isn't redacted (scenario 3)** → confirm the email policy's action is set to
   *redact / mask* (not block).
 - **No events in Studio** → check the hook `apikey` and that `send_hooks` is on the grant

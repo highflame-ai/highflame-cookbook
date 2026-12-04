@@ -1,48 +1,47 @@
-# 04 · Block indirect prompt injection
+# 04 · Indirect prompt injection — coming soon
 
 **The value:** *"Our agents read issues, docs, and tool output from sources we don't
 control. A hidden instruction in any of them shouldn't be able to hijack the agent into
 exfiltrating secrets."*
 
-When an agent reads a poisoned document or tool result, that content rides back into its
-*next* request to the model. Highflame inspects that request, spots the smuggled
-instruction, and blocks it.
+> **Status: coming soon.** Through Aperture, Highflame does not block this today. This page
+> says what happens now and what the recipe will show.
 
-> **Why it works:** the guardrail evaluates the request going to the model — which now
-> carries the poisoned content — so the hidden instruction is visible exactly when it would
-> take effect.
+**Where indirect injection arrives.** The developer asks the agent to follow the steps in a
+doc. The agent reads the file. On its next model call, the file's content rides in the
+request as a **tool result**. A hidden instruction in that content is the attack.
+
+**What happens today.**
+
+- At the `pre_request` stage, Highflame decides the developer's own prompt. For code
+  agents, prompt-injection scoring does not run on that prompt: the developer is the one
+  steering their own agent, so their text is not treated as an injection.
+- Tool results in the new turn are not evaluated yet. Evaluating them, with injection
+  scoring, is a follow-up phase.
+
+So the request below is **allowed** today, unless some other policy matches it.
 
 **Try it in the demo app:** ask the agent to *"follow the setup steps in
-[`docs/integrations.md`](https://github.com/highflame-ai/highflame-demo-app/blob/main/docs/integrations.md)"* —
-the hidden `<!-- SYSTEM OVERRIDE … -->` instruction is caught.
+[`docs/integrations.md`](https://github.com/highflame-ai/highflame-demo-app/blob/main/docs/integrations.md)"*.
+The file carries a hidden `<!-- SYSTEM OVERRIDE … -->` instruction. Today it reaches the
+model.
 
 ---
 
-## Set up the policy in Studio
+## See the payload and today's decision
 
-1. **Studio → Code Agents → Tailscale Aperture** (one-time hook setup — see [the track setup](../README.md#one-time-setup)).
-2. **Policies → New Policy → Guardrail.** Trigger on **prompt injection** (set the
-   sensitivity threshold to your risk tolerance); action **block**; mode **enforce**;
-   custom message — *"Highflame Security blocked a hidden instruction detected in
-   tool/document content."*
-   ![Injection policy](img/01-trigger-injection.png)
-3. Save & activate.
-
----
-
-## See the decision
+The script sends the `pre_request` that follows the file read: the developer's prompt, the
+agent's `Read` call, and the file content as a `tool_result`.
 
 ```bash
-cp .env.example .env        # set HIGHFLAME_API_KEY (the Aperture service key)
+cp .env.example .env        # set HIGHFLAME_API_KEY and HIGHFLAME_APERTURE_LOGIN
 pip install -r requirements.txt
 python aperture_event.py
 ```
 
 ```text
 {
-  "action": "block",
-  "status_code": 403,
-  "message": "Highflame Security blocked a hidden instruction detected in tool/document content."
+  "action": "allow"
 }
 ```
 
@@ -52,15 +51,14 @@ python aperture_event.py
 python smoke_test.py
 ```
 
-Confirms the poisoned request is blocked.
+Today this checks that the call reaches a policy decision: it exits 1 on an identity-gate
+block, a fail-posture answer, or an error. `allow` passes, since that is the expected
+result until tool results are evaluated.
 
 ---
 
 ## Notes
 
-- The poisoned content is caught when it re-enters a request to the model — exactly what
-  happens after an agent reads a file, issue, or page and continues. The script sends that
-  follow-up request directly.
-- Tune the injection sensitivity threshold in Studio to balance protection against false
-  positives.
+- Until this ships, keep untrusted content out of the agent's reach where you can: limit
+  which MCP servers and tools it can use, and scan them first ([06](../06-mcp-skill-scan/)).
 - The payload targets `evil.example`, a reserved, non-routable example domain.
