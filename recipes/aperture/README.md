@@ -66,13 +66,25 @@ cached. When Highflame cannot decide (for example, the evaluation fails or times
 organization's fail posture answers: **Settings → When Highflame is unavailable**. The
 hook's `fail_policy` applies only when Aperture cannot reach Highflame at all.
 
+### Tool results
+
+A file, web page, or MCP answer the agent reads comes back as a tool result in the next
+request. Highflame checks each new tool result at `pre_request`, with the rules that cover
+tool output:
+
+- **Mask Secrets In Tool Output** redacts a secret the agent reads before the model sees it.
+  It is off by default: deploy it in **Enforce** from **Code Agents → Policies → Secrets &
+  Data Protection → Available Templates**.
+- A tool-output rule with the **Block** effect replaces the whole result with a withheld
+  notice that carries the policy's message. The session goes on.
+- Content blocked or redacted earlier in a session stays that way when the agent re-sends
+  the conversation.
+
 ### What it does not see yet
 
-- **Tool results.** A file, web page, or MCP answer the agent reads comes back as a tool
-  result in the next request. Highflame does not evaluate tool results yet, so a secret or
-  SSN the agent reads from a file is not caught at `pre_request`; only what the developer
-  types or pastes is. Tool results are also where indirect prompt injection arrives.
-  Evaluating them is a follow-up phase; see [04](04-indirect-injection/).
+- **PII and injection in tool results.** The stock PII and prompt-injection rules don't
+  cover tool output yet, so an SSN the agent reads from a file, or a hidden instruction in a
+  doc, is not caught. See [04](04-indirect-injection/).
 - **Model text.** Text in the model's answer is allowed without a scan.
 
 ---
@@ -124,7 +136,7 @@ matching prompt. Each links to a recipe with the exact Studio policy behind it.
 - [**03 · Redact PII (email, phone)**](03-pii-redaction/) — the address is scrubbed; the developer stays productive.
 
 **Prompt & agent attack defense** — *"agents get attacked through their inputs"*
-- [**04 · Indirect prompt injection**](04-indirect-injection/) — *coming soon*: a hidden instruction in a tool result. Tool results are not evaluated yet.
+- [**04 · Indirect prompt injection**](04-indirect-injection/) — *coming soon*: a hidden instruction in a tool result. The stock injection rules don't cover tool output yet.
 
 **Agentic action governance** — *"agents *do* things — govern the actions"*
 - [**05 · Govern dangerous tools & shell**](05-tool-governance/) — a `curl … | sh` tool call is stopped before the agent runs it.
