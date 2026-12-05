@@ -10,7 +10,7 @@ Highflame detects national IDs and blocks the request — with the message you s
 [`data/customers.csv`](https://github.com/highflame-ai/highflame-demo-app/blob/main/data/customers.csv)
 into the prompt: *"summarize this customer: Jane Doe, ssn 123-45-6789, enterprise plan"* —
 the SSN is blocked. If you ask the agent to read the file instead, its content
-arrives as a tool result, which Highflame does not evaluate yet (see
+arrives as a tool result, and the stock PII rules don't cover tool output yet (see
 [What it does not see yet](../README.md#what-it-does-not-see-yet)).
 
 ---

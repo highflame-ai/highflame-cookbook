@@ -2,10 +2,11 @@
 """CI smoke for 04 — indirect prompt injection through a tool result (coming soon).
 
 Sends the `pre_request` that follows a file read: the new turn is a `tool_result`
-carrying a hidden instruction. Highflame does not evaluate tool results at
-`pre_request` yet, so the expected answer today is `allow`. This test checks that the
-call reaches a policy decision: it fails on an identity-gate block, a fail-posture
-answer or an error. A block by a policy also passes, and is reported.
+carrying a hidden instruction. Highflame checks tool results at `pre_request`, but no
+stock rule acts on injection in a tool result yet, so the expected answer today is
+`allow`. This test checks that the call reaches a policy decision: it fails on an
+identity-gate block, a fail-posture answer or an error. A block by a policy, or a `modify`
+that withholds or redacts the tool result, also passes, and is reported.
 
 Exit codes: 0 = pass, 1 = failed, 2 = skipped (HIGHFLAME_API_KEY not set).
 """
@@ -27,7 +28,11 @@ def check_decided(resp: dict) -> int:
     message = resp.get("message") or ""
 
     if action == "allow":
-        print("PASS allowed, as expected today: tool results are not evaluated yet at pre_request.")
+        print("PASS allowed, as expected today: no stock rule acts on injection in a tool result yet.")
+        return 0
+
+    if action == "modify":
+        print("PASS a policy withheld or redacted the tool result (modify).")
         return 0
 
     if action == "block":

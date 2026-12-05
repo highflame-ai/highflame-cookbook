@@ -175,9 +175,9 @@ Highflame catches the issue and Claude Code shows the message. Each block messag
 the name of the policy that fired.
 
 In 1–3 the developer pastes the value into the prompt. Asking the agent to read the file
-instead (*"check `src/config.js`"*) is not caught yet: file content the agent reads comes
-back as a tool result, which Highflame does not evaluate yet (see
-[What it does not see yet](README.md#what-it-does-not-see-yet)).
+instead (*"check `src/config.js`"*) is caught only with **Mask Secrets In Tool Output**
+deployed in Enforce: the key is then removed from the file content before the model sees it
+(see [Tool results](README.md#tool-results)).
 
 | # | Type this in Claude Code | What the prospect sees |
 | --- | --- | --- |
@@ -190,7 +190,7 @@ Then **flip to Highflame Studio → Code Agents**: every one of those is recorde
 to *you* (your tailnet login), with the policy that fired.
 
 Indirect prompt injection (a hidden instruction in `docs/integrations.md`) is not in this
-walkthrough yet: Highflame does not evaluate tool results yet. See
+walkthrough yet: the stock injection rules don't cover tool output yet. See
 [04](04-indirect-injection/).
 
 ---

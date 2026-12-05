@@ -150,10 +150,12 @@ def main() -> int:
         )
     elif resp.get("action") == "block":
         print(f"\nHighflame blocked the request -> {resp.get('message')!r}")
+    elif resp.get("action") == "modify":
+        print("\nHighflame rewrote the request: a policy withheld or redacted the tool result.")
     elif resp.get("action") == "allow":
         print(
-            "\nAllowed. This is the expected result today: tool results are not evaluated "
-            "yet at pre_request (see README.md)."
+            "\nAllowed. This is the expected result today: no stock rule acts on injection "
+            "in a tool result yet (see README.md)."
         )
     return 0
 

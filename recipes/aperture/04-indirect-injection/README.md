@@ -16,8 +16,9 @@ request as a **tool result**. A hidden instruction in that content is the attack
 - At the `pre_request` stage, Highflame decides the developer's own prompt. For code
   agents, prompt-injection scoring does not run on that prompt: the developer is the one
   steering their own agent, so their text is not treated as an injection.
-- Tool results in the new turn are not evaluated yet. Evaluating them, with injection
-  scoring, is a follow-up phase.
+- Highflame checks each tool result of the new turn, but only with rules that cover tool
+  output, and no stock rule acts on prompt injection in a tool result yet. That rule set is
+  a follow-up.
 
 So the request below is **allowed** today, unless some other policy matches it.
 
@@ -53,7 +54,7 @@ python smoke_test.py
 
 Today this checks that the call reaches a policy decision: it exits 1 on an identity-gate
 block, a fail-posture answer, or an error. `allow` passes, since that is the expected
-result until tool results are evaluated.
+result until a stock rule acts on injection in tool results.
 
 ---
 

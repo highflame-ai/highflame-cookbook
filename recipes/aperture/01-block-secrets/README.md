@@ -19,9 +19,9 @@ Highflame recognizes 16+ credential types (AWS, GitHub, Stripe, and more).
 and ask the agent *"why is the S3 upload failing with
 `AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE` and
 `AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`?"* — the key never reaches
-the model. If you ask the agent to read the file instead, its content
-arrives as a tool result, which Highflame does not evaluate yet (see
-[What it does not see yet](../README.md#what-it-does-not-see-yet)).
+the model. If you ask the agent to read the file instead, its content arrives as a tool
+result: deploy **Mask Secrets In Tool Output** in Enforce to remove the key from it (see
+[Tool results](../README.md#tool-results)).
 
 ---
 

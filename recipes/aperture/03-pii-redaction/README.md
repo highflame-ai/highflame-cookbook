@@ -14,8 +14,8 @@ be safely scrubbed, Highflame blocks it instead — un-scrubbed PII is never for
 [`data/customers.csv`](https://github.com/highflame-ai/highflame-demo-app/blob/main/data/customers.csv)
 and ask the agent to *"draft a follow-up email to jane.doe@example.com about her
 enterprise plan"* — the address is masked before the model sees it. If you ask the agent
-to read the file instead, its content arrives as a tool result, which Highflame does not
-evaluate yet (see
+to read the file instead, its content arrives as a tool result, and the stock PII rules
+don't cover tool output yet (see
 [What it does not see yet](../README.md#what-it-does-not-see-yet)).
 
 ---
@@ -28,9 +28,11 @@ evaluate yet (see
    block (**Settings → When Highflame is unavailable**) before you generate the fragments,
    so the hook's `fail_policy` is **`fail_closed`** and an outage never forwards
    un-scrubbed PII.
-2. **Policies → New Policy → Guardrail.** Trigger on **PII → email**; action **redact /
-   mask**; mode **enforce**. The mask action is what makes Highflame return a scrubbed
-   request instead of a block.
+2. **Code Agents → Policies.** Use a guardrail that triggers on **PII → email**, in mode
+   **Enforce**. In the policy's rules table, set the rule's **Effect** to **Mask** (or
+   **Redact** or **Replace**). That effect is what makes Highflame return a scrubbed request
+   instead of a block. Any other rule that matches the address must not be on **Block**: a
+   Block wins.
 3. Save & activate.
 
 ---
@@ -86,7 +88,7 @@ yet, `ALLOW_MISSING_POLICY=1` turns an allow into a warning.
   happen. A national-ID/secrets policy will *block*; only a mask-action policy produces the
   `modify` outcome shown above.
 - **Mask, replace, and full-redact** strategies are supported. Redaction applies to the
-  user prompt. A tool call can't be rewritten, so a tool call a redaction policy matches is
+  user prompt, and to tool results for rules that cover tool output. A tool call can't be rewritten, so a tool call a redaction policy matches is
   removed instead (see [05](../05-tool-governance/)).
 - **Block vs redact:** hard identifiers (SSNs, secrets) are a [block](../02-block-pii-ssn/);
   email and phone are better *scrubbed and forwarded* — that's this recipe.
