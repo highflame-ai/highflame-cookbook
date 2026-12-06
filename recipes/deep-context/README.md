@@ -186,7 +186,8 @@ attackers come in three shapes:
 
 ### Setting them up
 
-Paste each file's Cedar into **Studio → Guardrails → Policies → New**:
+Paste each file's Cedar into **Studio → Custom Agents → Policies**: open the tab for the
+category, choose **Create Policy**, and switch the editor to code view:
 
 | File | Suggested name | Category | Mode |
 | --- | --- | --- | --- |

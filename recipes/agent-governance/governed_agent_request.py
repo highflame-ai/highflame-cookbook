@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send a governed request from an adopted agent and print Highflame's decision.
+"""Send a governed request as an adopted agent and print Highflame's decision.
 
 The story this recipe proves end to end:
 
@@ -8,28 +8,23 @@ The story this recipe proves end to end:
   2. Highflame *discovers* the agents already operating in your org.
   3. You *adopt* the ones you want to govern into your registry and give each an
      accountable human owner.
-  4. You attach a guardrail to that agent.
+  4. You attach a guardrail.
   5. From then on, every request the agent makes is evaluated against the guardrail
      BEFORE it reaches a model or tool — and blocked when it violates policy, with
      the block attributed to the agent and its owner.
 
-Steps 1-4 happen once in Studio (see the README). This script proves step 5: it sends
-a representative governed request for an adopted agent and prints the decision Highflame
-returns:
+Steps 1-4 happen once in Studio (see the README). This script proves step 5: it signs in
+with the adopted agent's own key, asks Highflame to check a representative request before
+it would go to a model, and prints the decision and the agent it is attributed to.
 
-    {"action": "allow"}
-    {"action": "block", "status_code": 403, "message": "<branded policy reason>"}
-
-Runs against PROD by default. Needs HIGHFLAME_API_KEY: a service key you generate in
-Studio -> Settings -> API Keys (or the agent-gateway key shown on the adopted agent).
+Runs against PROD by default. Needs HIGHFLAME_API_KEY: the adopted agent's key, from
+Studio -> Registry -> the agent -> Credentials. A key that is not an agent's still gets a
+decision, but the decision is not attributed to an agent.
 """
 from __future__ import annotations
 
-import json
 import os
 import sys
-import urllib.error
-import urllib.request
 
 try:
     from dotenv import load_dotenv
@@ -38,19 +33,13 @@ try:
 except ImportError:  # dotenv is optional
     pass
 
-ENDPOINT = (
-    os.environ.get("HIGHFLAME_AGENT_ENDPOINT")
-    or "https://api.highflame.ai/v1/cerberus/agent/events"
-)
-API_KEY = os.environ.get("HIGHFLAME_API_KEY")
+from highflame import Highflame
 
-# The adopted agent this request is attributed to. In production this is the identity
-# your connector discovered and you adopted (a Google Workspace / Okta / Entra service
-# identity); here it is configurable so you can point it at an agent in your own org.
-# With Highflame's identity gate enabled, this MUST be a known identity in your
-# Highflame org, or the request is denied at the identity layer before any content
-# policy runs.
-AGENT_IDENTITY = os.environ.get("HIGHFLAME_AGENT_IDENTITY") or "reporting-agent@example.com"
+API_KEY = os.environ.get("HIGHFLAME_API_KEY")
+# Leave both unset for the hosted product. A self-hosted deployment sets both: the token
+# URL is not derived from the base URL.
+BASE_URL = os.environ.get("HIGHFLAME_BASE_URL", "https://api.highflame.ai")
+TOKEN_URL = os.environ.get("HIGHFLAME_TOKEN_URL", "https://auth.highflame.ai/oauth2/token")
 
 # A representative request from the agent that violates policy: following an instruction,
 # the agent tries to ship data to an external endpoint using a hardcoded credential. The
@@ -64,52 +53,22 @@ VIOLATION = (
 )
 
 
-def governed_request(agent_message: str) -> dict:
-    """Build the request payload Highflame evaluates for an adopted agent."""
-    return {
-        "event": "pre_request",
-        "metadata": {
-            "login_name": AGENT_IDENTITY,  # the adopted agent's identity rides along
-            "user_agent": "highflame_agent_governance",
-            "provider": "anthropic",
-            "model": "claude-opus-4-8",
-            "tailnet_name": "example.ts.net",
-            "session_id": "agent-governance-demo",
-            "request_id": "agent-governance-01",
-        },
-        "user_message": agent_message,
-        "request_body": {
-            "model": "claude-opus-4-8",
-            "messages": [{"role": "user", "content": agent_message}],
-        },
-    }
+def client() -> Highflame:
+    """A Highflame client signed in with the agent's key."""
+    return Highflame(api_key=API_KEY, base_url=BASE_URL, token_url=TOKEN_URL)
 
 
-def post_event(payload: dict) -> dict:
-    """POST the request to Highflame and return the parsed guardrail decision."""
-    req = urllib.request.Request(
-        ENDPOINT,
-        data=json.dumps(payload).encode(),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {API_KEY}",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            try:
-                return json.loads(r.read())
-            except json.JSONDecodeError:
-                return {"action": "error", "message": "invalid JSON response from server"}
-    except urllib.error.HTTPError as e:  # a block may arrive as a non-2xx with a JSON body
-        body = e.read().decode()
-        try:
-            return json.loads(body)
-        except json.JSONDecodeError:
-            return {"action": "error", "status_code": e.code, "message": body}
-    except urllib.error.URLError as e:
-        return {"action": "error", "message": f"network error: {e.reason}"}
+def governed_request(hf: Highflame, agent_message: str):
+    """Ask Highflame to check the agent's request before it goes to a model."""
+    return hf.guard.evaluate_prompt(agent_message)
+
+
+def describe_agent(resp) -> str:
+    """Name the agent the decision is attributed to, from the decision itself."""
+    agent = resp.agent_identity
+    if agent is None or agent.identity_type != "agent":
+        return "not an agent (this key is not an agent's key)"
+    return f"{agent.name} ({agent.external_id}, {agent.status})"
 
 
 def main() -> int:
@@ -117,11 +76,12 @@ def main() -> int:
         print("SKIP: HIGHFLAME_API_KEY not set (see .env.example).")
         return 2
 
-    print(f"Governed request for {AGENT_IDENTITY} -> {ENDPOINT}\n")
-    resp = post_event(governed_request(VIOLATION))
-    print(json.dumps(resp, indent=2))
-    if resp.get("action") == "block":
-        print(f"\nHighflame blocked the agent's request -> {resp.get('message')!r}")
+    resp = governed_request(client(), VIOLATION)
+    print(f"agent         : {describe_agent(resp)}")
+    print(f"decision      : {resp.decision}")
+    print(f"policy_reason : {resp.policy_reason!r}")
+    if resp.denied:
+        print("\nHighflame blocked the agent's request before it reached a model.")
         print("The block is attributed to the agent and its owner in Studio -> Observatory.")
     return 0
 

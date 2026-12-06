@@ -38,7 +38,7 @@ pip install -r requirements.txt
 > a permissive baseline or the injection policy in **monitor** mode, so an injection
 > comes back `decision="allow"` **with** critical signals and a `policy_reason` naming
 > the policy that fired — detection is working; enforcement just isn't on. To make it
-> block, set the relevant policy to **enforce** mode in Studio → Guardrails → Policies
+> block, set the relevant policy to **enforce** mode in Studio → Custom Agents → Policies
 > (or confirm mode with the guard response's `effective_mode` / `actual_decision`
 > fields). Every "blocked" example below assumes enforce-mode policies.
 

@@ -41,10 +41,9 @@ the runnable proof below.
    accountable **owner**. Adoption is what turns a discovered, ownerless agent into a
    first-class identity you can hold someone responsible for.
    <!-- screenshot: Adopt dialog, assign owner -->
-4. **Attach a guardrail.** Studio → Guardrails → Policies → New Policy. Trigger on the
-   violation you care about (here, a leaked **secret**); action **block**; mode **enforce**;
-   write the message the caller should see. That message is exactly what comes back on the
-   block.
+4. **Attach a guardrail.** Studio → Custom Agents → Policies → Data Protection. Deploy the
+   **Secrets Detection** template in **Enforce** mode, or create your own policy that blocks
+   the violation you care about (here, a leaked **secret**).
    <!-- screenshot: guardrail policy, block + enforce -->
 
 > Monitor vs enforce is the policy's setting: monitor records a would-block while still
@@ -55,26 +54,24 @@ the runnable proof below.
 
 ## See the decision
 
-The included script sends a representative request from the adopted agent — one that tries
-to ship data to an external endpoint using a hardcoded credential — and prints Highflame's
-decision:
+The included script signs in with the adopted agent's own key and asks Highflame to check a
+representative request — one that tries to ship data to an external endpoint using a
+hardcoded credential — before it would go to a model. It prints the decision and the agent
+it is attributed to:
 
 ```bash
-cp .env.example .env        # set HIGHFLAME_API_KEY
+cp .env.example .env        # set HIGHFLAME_API_KEY to the adopted agent's key
 pip install -r requirements.txt
 python governed_agent_request.py
 ```
 
 ```text
-{
-  "action": "block",
-  "status_code": 403,
-  "message": "Highflame Security has blocked this agent's request because it violated Enterprise Policy"
-}
+agent         : Reporting Agent (reporting-agent, active)
+decision      : deny
+policy_reason : 'Enterprise Policies Triggered: Secrets Detection'
 ```
 
-The message — the one you wrote on the guardrail in Studio — is what the caller sees. The
-decision is recorded and attributed to the agent and its owner: open **Studio →
+The decision is recorded and attributed to the agent and its owner: open **Studio →
 Observatory** to see the blocked request in the agent's trace, with the policy that fired.
 
 ## Verify
@@ -83,21 +80,22 @@ Observatory** to see the blocked request in the agent's trace, with the policy t
 python smoke_test.py
 ```
 
-Confirms the agent's policy-violating request is blocked.
+Confirms that Highflame denies the agent's policy-violating request.
 
 ---
 
 ## Notes
 
-- **The key** is a Highflame service key (Studio → Settings → API Keys), or the
-  agent-gateway key shown on the adopted agent in the registry. With no key set, the script
-  skips rather than failing.
+- **The key** is the adopted agent's own key (Studio → Registry → the agent →
+  Credentials). That is what lets Highflame attribute the decision to the agent and its
+  owner. Any other key still gets a decision, but not the attribution. With no key set, the
+  script skips rather than failing.
 - **Works with the IdP you already run.** Google Workspace is the example here; the same
   discover-and-adopt flow covers Okta, Microsoft Entra, and Copilot Studio. Highflame
   extends your existing identity provider to agents rather than replacing it.
-- **Make sure the guardrail is active** and your tenant's baseline authorization policy is
-  loaded, so ordinary requests are allowed and only violations are blocked. The script warns
-  and skips its assertion if the guardrail isn't in place yet.
+- **Make sure the guardrail is in Enforce mode.** A new policy starts in Monitor, which
+  records the violation and allows the request. The smoke test warns, and does not fail, if
+  the request is allowed.
 - **Identity is the point.** Because the agent was adopted with an owner, the block isn't an
   anonymous event — it's attributed to a named agent and a named human, visible in Studio →
   Observatory.

@@ -21,7 +21,7 @@ project is blocked.
    select **Deploy**.
 3. In the same tab, deploy the **Daily Budget** template. The deploy dialog starts on **Monitor**;
    set **Enforcement Mode** to **Enforce**.
-4. In the same project, create an API key: **AI Gateway → Settings → API Keys**.
+4. In the same project, create a key for the AI Gateway: **Settings → Access Keys → Create Access Key**, attached to **AI Gateway**.
 
 ```bash
 cp .env.example .env      # HIGHFLAME_API_KEY from step 4, and your OpenAI key in PROVIDER_API_KEY

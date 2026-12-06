@@ -80,8 +80,8 @@ def connect(cfg: Config | None = None):
     cfg = cfg or load_config()
     if not cfg.ready:
         raise RecipeError(
-            "HIGHFLAME_API_KEY is not set. Copy .env.example to .env and add a key "
-            "from Studio → Settings → API Keys."
+            "HIGHFLAME_API_KEY is not set. Copy .env.example to .env and add the key "
+            "of the agent you registered in Studio → Registry (README step 1)."
         )
 
     from highflame import Highflame

@@ -184,11 +184,11 @@ print(resp.actual_decision) # what would have happened in enforce mode
 | Notebook | Policies to enable |
 |---|---|
 | 01 Quickstart | Secrets Detection → enforce |
-| 02 Tool Security | Tool Governance → call_tool scope |
+| 02 Tool Security | Agent Security → Tool Risk → enforce |
 | 03 Sessions | Any policy with cross-turn accumulation |
-| 04 Wave D | PII Redaction → modify mode; Step-up policy (optional) |
+| 04 Wave D | Any active PII policy, such as Structural PII (the request asks for modify mode); Step-up policy (optional) |
 
-Enable policies in **Studio → Guardrails → Policies**.
+Enable policies in **Studio → Custom Agents → Policies**.
 
 ---
 

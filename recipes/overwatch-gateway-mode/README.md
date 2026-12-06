@@ -106,7 +106,8 @@ login, and Codex works on an API key or a ChatGPT sign-in.
 
 ### 1. Create a service key
 
-In Studio, go to **Settings → API Keys** and create a key for gateway access, or ask your
+In Studio, go to **Settings → Access Keys**, choose **Create Access Key**, and attach it to
+**AI Gateway**, or ask your
 Highflame administrator for one. Gateway keys begin with `zid_sk_`.
 
 ### 2. Point Overwatch at the gateway and store the key

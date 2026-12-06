@@ -1,2 +1,2 @@
-# The request uses only the Python stdlib (urllib). dotenv is an optional convenience.
+highflame>=1.0.0
 python-dotenv>=1.0.0
