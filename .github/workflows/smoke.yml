@@ -3,9 +3,23 @@ name: smoke
 # Runs every recipe's smoke_test.py — on change and nightly — so a recipe that
 # breaks against live prod turns this build red instead of rotting in a doc.
 # Per-recipe contract (see each smoke_test.py): exit 0 = pass, 1 = failed,
-# 2 = skipped (missing creds). Only a real failure reds the build, so this stays
-# green until the canary secrets below are set in repo settings:
-#   HIGHFLAME_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY
+# 2 = skipped (missing creds).
+#
+# Canary secrets, all from one prod project that has every recipe's policies:
+#   HIGHFLAME_API_KEY          an agent's key whose credential policy can register
+#                              agents (agent-identity, deep-context, agent-governance,
+#                              cost-controls 02 and 03, and the recipes not listed below)
+#   HIGHFLAME_GATEWAY_KEY      an access key attached to AI Gateway (ai-gateway,
+#                              litellm, overwatch-gateway-mode, cost-controls 01)
+#   HIGHFLAME_CODE_AGENTS_KEY  an access key attached to Code Agents (aperture/*)
+#   HIGHFLAME_CONFIG_KEY       an access key attached to Configuration, read
+#                              (usage-reporting)
+#   HIGHFLAME_APERTURE_LOGIN   the email of a member of that organization: the
+#                              Aperture identity check refuses anyone else
+#   OPENAI_API_KEY, ANTHROPIC_API_KEY
+# Each recipe gets the key of its own kind as HIGHFLAME_API_KEY; a recipe whose key
+# is missing skips. The nightly and manual runs fail when a canary secret is
+# missing, so a run in which the recipes only skipped can no longer look green.
 on:
   push:
   pull_request:
@@ -23,7 +37,13 @@ jobs:
           python-version: "3.12"
       - name: Run every recipe's smoke test
         env:
-          HIGHFLAME_API_KEY: ${{ secrets.HIGHFLAME_API_KEY }}
+          CANARY_AGENT_KEY: ${{ secrets.HIGHFLAME_API_KEY }}
+          CANARY_GATEWAY_KEY: ${{ secrets.HIGHFLAME_GATEWAY_KEY }}
+          CANARY_CODE_AGENTS_KEY: ${{ secrets.HIGHFLAME_CODE_AGENTS_KEY }}
+          CANARY_CONFIG_KEY: ${{ secrets.HIGHFLAME_CONFIG_KEY }}
+          HIGHFLAME_APERTURE_LOGIN: ${{ secrets.HIGHFLAME_APERTURE_LOGIN }}
+          HIGHFLAME_GATEWAY_KEY: ${{ secrets.HIGHFLAME_GATEWAY_KEY }}
+          EVENT_NAME: ${{ github.event_name }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
@@ -37,6 +57,28 @@ jobs:
           # Recipes nest at varying depths (e.g. recipes/aperture/01-block-secrets/),
           # so discover smoke tests at any depth rather than a single level.
           failed=0
+          # The nightly and manual runs must have every canary secret; a push or a
+          # pull request may not (a fork never gets secrets), so it only skips.
+          if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            for name in CANARY_AGENT_KEY CANARY_GATEWAY_KEY CANARY_CODE_AGENTS_KEY CANARY_CONFIG_KEY HIGHFLAME_APERTURE_LOGIN; do
+              if [ -z "${!name}" ]; then
+                echo "::error::canary secret for ${name} is not set, so the recipes that need it only skip"
+                failed=1
+              fi
+            done
+          fi
+          # Each recipe gets the canary key of the kind it needs.
+          key_for() {
+            case "$1" in
+              recipes/aperture/*) printf '%s' "$CANARY_CODE_AGENTS_KEY" ;;
+              recipes/ai-gateway/|recipes/litellm/|recipes/overwatch-gateway-mode/|recipes/cost-controls/01-ai-gateway/)
+                printf '%s' "$CANARY_GATEWAY_KEY" ;;
+              recipes/usage-reporting/) printf '%s' "$CANARY_CONFIG_KEY" ;;
+              *) printf '%s' "$CANARY_AGENT_KEY" ;;
+            esac
+          }
+          passed=0
+          skipped=0
           while IFS= read -r f; do
             d="$(dirname "$f")/"
             echo "::group::smoke ${d}"
@@ -51,12 +93,13 @@ jobs:
               fi
             fi
             rc=0
-            python "$f" || rc=$?
+            HIGHFLAME_API_KEY="$(key_for "$d")" python "$f" || rc=$?
             echo "::endgroup::"
             case "$rc" in
-              0) echo "::notice::passed ${d}" ;;
-              2) echo "::notice::skipped ${d} — smoke test reported missing credentials" ;;
+              0) echo "::notice::passed ${d}"; passed=$((passed + 1)) ;;
+              2) echo "::notice::skipped ${d} — smoke test reported missing credentials"; skipped=$((skipped + 1)) ;;
               *) echo "::error::smoke FAILED for ${d} (exit ${rc})"; failed=1 ;;
             esac
           done < <(find recipes -name smoke_test.py | sort)
+          echo "### Recipe smoke: ${passed} passed, ${skipped} skipped, failed=${failed}" >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"
