@@ -93,8 +93,8 @@ def _(mo):
         arbitrary system commands. The Highflame tool-governance policy catches
         high-risk shell patterns before execution.
 
-        > Requires a **Tool Governance** policy enabled in Studio → Guardrails →
-        > Policies → Tool Usage.
+        > Requires the **Tool Risk** template in Enforce mode: Studio → Custom
+        > Agents → Policies → Agent Security.
         """
     )
     return

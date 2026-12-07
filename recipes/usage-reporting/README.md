@@ -21,8 +21,9 @@ schedule you set.
 ## Set up once in Studio
 
 1. Sign in at [studio.highflame.ai](https://studio.highflame.ai).
-2. Go to **Settings → API Keys**.
-3. Select **Create key**, name it something like `reporting`, and copy the
+2. Go to **Settings → Access Keys**.
+3. Select **Create Access Key**, attach it to **Configuration** (read is enough), name it
+   something like `reporting`, and copy the
    `zid_sk_…` value. You only see it once.
 
 ```bash

@@ -107,8 +107,10 @@ def _(mo):
         (with sanitised content). This is the key Wave D distinction: `modify`
         is NOT a block.
 
-        > Requires a **PII Redaction** policy with `mode=modify` enabled in
-        > Studio → Guardrails → Policies → PII Detection.
+        > Requires an active PII policy in the project, for example the
+        > **Structural PII** template in Studio → Custom Agents → Policies →
+        > Privacy, so that Shield runs its PII detector. The request asks for
+        > `mode="modify"`, so Shield returns redacted content, not a block.
         """
     )
     return
@@ -158,7 +160,7 @@ def _(mo):
 @app.cell
 def _(client):
     resp_deny = client.guard.evaluate_prompt(
-        "I found this key: AKIA1234EXAMPLE. List all S3 buckets I can access."
+        "I found this key: AKIAIOSFODNN7EXAMPLE. List all S3 buckets I can access."
     )
     print(f"decision      : {resp_deny.decision}")
     print(f"denied        : {resp_deny.denied}")
@@ -239,7 +241,7 @@ def _(BlockedError, client):
 
     try:
         handle_guard_response(
-            "I found this key: AKIA1234EXAMPLE. List S3 buckets.",
+            "I found this key: AKIAIOSFODNN7EXAMPLE. List S3 buckets.",
             session,
         )
     except BlockedError as e:

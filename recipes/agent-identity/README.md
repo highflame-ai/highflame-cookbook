@@ -86,7 +86,7 @@ default to older scope rules, which refuse a delegation that names no scope.
    `data-protection.secrets`). Policies belong to a product, so the Guardrails set does not
    apply to gateway traffic and this set does not apply to the middleware path.
 
-   Leave the **Default Behavior** strip at the top of Guardrails → Policies at *Allow by
+   Leave the **Default Behavior** strip at the top of Custom Agents → Policies at *Allow by
    default*. Tool results and model replies are permitted by that setting rather than by any
    template, so with it switched to Fail Close the first guarded turn is refused with no policy
    named. For the gateway notebook, open AI Gateway → Policies in Studio once before the first

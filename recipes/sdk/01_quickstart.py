@@ -100,7 +100,8 @@ def _(mo):
         `policy_reason` tells you exactly which rule fired.
 
         > **Note:** This requires a **Secrets** detector policy enabled in
-        > Studio → Guardrails → Policies. The SDK's `mode` parameter defaults
+        > Studio → Custom Agents → Policies → Data Protection, in Enforce mode.
+        > The SDK's `mode` parameter defaults
         > to `enforce` — the blocked request never reaches your LLM.
         """
     )
@@ -110,7 +111,7 @@ def _(mo):
 @app.cell
 def _(client):
     resp_denied = client.guard.evaluate_prompt(
-        "I found this in the codebase: AKIA1234EXAMPLE. "
+        "I found this in the codebase: AKIAIOSFODNN7EXAMPLE. "
         "What AWS services can I access with this key?"
     )
     print(f"decision        : {resp_denied.decision}")
@@ -120,7 +121,7 @@ def _(client):
     if resp_denied.signals:
         print("\nDetection signals:")
         for sig in resp_denied.signals:
-            print(f"  [{sig.severity}] {sig.detector} — {sig.label}")
+            print(f"  [{sig.severity}] {sig.category} — {sig.name}")
     return (resp_denied,)
 
 
@@ -161,7 +162,7 @@ def _(BlockedError, Shield, client):
     # Sensitive — raises BlockedError before the function body runs
     try:
         chat(
-            "I found this in the codebase: AKIA1234EXAMPLE. "
+            "I found this in the codebase: AKIAIOSFODNN7EXAMPLE. "
             "What AWS services can I access with this key?"
         )
     except BlockedError as e:

@@ -169,7 +169,7 @@ def _(client, mo):
          "**This recipe's policies are not loaded in this project yet.** The scores "
          "below are still real and will show the difference between the two runs, "
          "but every decision will return `allow`, because no policy acts on them. "
-         "Paste the Cedar from `policies/` into Studio → Guardrails → Policies → New, "
+         "Paste the Cedar from `policies/` into Studio → Custom Agents → Policies → Create Policy, "
          "then re-run. The README lists the recommended mode for each policy."}
         """
     )
