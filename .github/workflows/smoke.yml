@@ -35,6 +35,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # recipes/aperture/06-mcp-skill-scan needs the ramparts CLI; without it the
+      # recipe skips. Pinned release, checked against the SHA-256 GitHub publishes
+      # for the asset. To upgrade, change both values from the new release.
+      - name: Install ramparts (pinned)
+        env:
+          RAMPARTS_VERSION: v0.9.0
+          RAMPARTS_SHA256: b746b7833c97d59aa51ea9986c167ea3eae70525bf9eba9e45aea1c403086d5d
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/ramparts" \
+            "https://github.com/highflame-ai/ramparts/releases/download/${RAMPARTS_VERSION}/ramparts-linux-x86_64"
+          echo "${RAMPARTS_SHA256}  $RUNNER_TEMP/ramparts" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/ramparts" /usr/local/bin/ramparts
+          ramparts --version
       - name: Run every recipe's smoke test
         env:
           CANARY_AGENT_KEY: ${{ secrets.HIGHFLAME_API_KEY }}
