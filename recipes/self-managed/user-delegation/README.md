@@ -100,7 +100,9 @@ sequenceDiagram
 - **The person is a member of your Highflame organization**, with the same email address
   as in Okta.
 - **An Okta org.** For flow 2, the org needs Cross App Access (Okta for AI Agents).
-- **An MCP server registered at your Highflame MCP gateway.**
+- **An MCP server registered at your Highflame MCP gateway, with its tools turned on.** A new
+  server's tools start turned off: open AI Gateway → MCP Servers → the server → **Tools**, and
+  choose **Enable all**.
 - Python 3.10 or later.
 
 ---
@@ -267,3 +269,4 @@ Run `python smoke_test.py` to run both flows again with the saved sign-in.
 | Okta refuses the ID-JAG request, and the error names `scope` | `SCOPE` is not set, and the Highflame integration in Okta requires a scope. | Set `SCOPE` to a scope that the integration lists, and list the same scope on the agent's credential policy. |
 | Highflame refuses an ID-JAG that has a `resource` claim | The Okta connection sets a resource indicator that is not `MCP_SERVER_URL`. | Set the resource indicator to `MCP_SERVER_URL`, or remove it. |
 | The MCP server answers `401` | The token is bound to another URL. | Use the same URL for `MCP_SERVER_URL` and for the MCP calls. |
+| `tools/list` returns only `highflame_gateway_info` | The server's tools are turned off. A new server's tools start turned off. | In Studio, open AI Gateway → MCP Servers → the server → **Tools**, and choose **Enable all**. |
