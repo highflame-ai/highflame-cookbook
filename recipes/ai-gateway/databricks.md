@@ -157,6 +157,12 @@ Store the Highflame API key as an app secret and expose it to the app as `HIGHFL
 The service principal's token is short-lived; call `authenticate()` again when you create a new
 client.
 
+> **Important:** Use a credential that can leave Databricks. In a Databricks **job or notebook**,
+> `authenticate()` returns a built-in credential that Databricks accepts only from inside its own
+> network: sent through the gateway, it is refused with `403 Invalid request`. There, authenticate
+> as a service principal (its OAuth client ID and secret, kept in a secret scope) or send a token
+> you stored as a secret.
+
 ---
 
 # 4. Route the agent's MCP tool calls through the gateway
