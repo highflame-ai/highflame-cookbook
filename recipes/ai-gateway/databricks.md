@@ -293,6 +293,15 @@ Register each as in steps 1 to 3 with **Bearer Token** auth. Under **Custom Head
 `Authorization` value is `Bearer <token>`. The gateway uses that token to discover the server's
 tools and to call them.
 
+> [!WARNING]
+> Databricks endpoints also advertise OAuth, and when you enter one Studio switches the form to
+> **OAuth** by itself. Enter the endpoint first, wait a few seconds, then choose **Bearer Token**
+> and enter the token. Before you save, check that Bearer Token is still selected: the mode can't
+> be changed after you save. If the server page says *"This target needs a per-user identity"*,
+> it was saved as OAuth. Delete it and register it again.
+
+New servers start with every tool off. On the server's **Tools** tab, choose **Enable all**.
+
 > [!IMPORTANT]
 > With Bearer Token auth, every call through the server runs as the token's owner in Databricks.
 > Use a **service principal** with only the grants the agent needs, not a person's token.
