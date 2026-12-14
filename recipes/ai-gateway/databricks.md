@@ -295,10 +295,10 @@ tools and to call them.
 
 > [!WARNING]
 > Databricks endpoints also advertise OAuth, and when you enter one Studio switches the form to
-> **OAuth** by itself. Enter the endpoint first, wait a few seconds, then choose **Bearer Token**
-> and enter the token. Before you save, check that Bearer Token is still selected: the mode can't
-> be changed after you save. If the server page says *"This target needs a per-user identity"*,
-> it was saved as OAuth. Delete it and register it again.
+> **OAuth** by itself when you leave the endpoint field. Enter the endpoint first, then choose
+> **Bearer Token** and enter the token, and check it is still selected before you save. If the
+> server page says *"This target needs a per-user identity"*, it was saved as OAuth: change it to
+> **Bearer Token** on the server's **Settings** tab and enter the token.
 
 New servers start with every tool off. On the server's **Tools** tab, choose **Enable all**.
 
