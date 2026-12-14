@@ -30,12 +30,13 @@ You need:
 # 1. Choose the Databricks base URL
 
 Databricks serves models from two places. Pick the one your app calls today; if it calls both, you
-add two providers in step 2.
+add two providers in step 2. New foundation models are added to Unity Gateway; the older
+`databricks-*` endpoints on Model Serving keep working where your workspace still offers them.
 
 | Your app calls | Base URL | Model name sent to Databricks |
 | --- | --- | --- |
 | Databricks-hosted foundation models (Llama, GPT OSS, Qwen, and others) through **Unity Gateway** | `https://<workspace>/ai-gateway/mlflow/v1` | The Unity Catalog name, for example `system.ai.gpt-oss-20b` |
-| An agent or custom model you deployed to **Model Serving** | `https://<workspace>/serving-endpoints` | The serving endpoint's name, for example `agents_main-default-my_agent` |
+| An agent or custom model you deployed to **Model Serving**, or a built-in `databricks-*` foundation model endpoint | `https://<workspace>/serving-endpoints` | The serving endpoint's name, for example `agents_main-default-my_agent` or `databricks-gpt-oss-20b` |
 
 `<workspace>` is your workspace host, for example `dbc-1234abcd-5678.cloud.databricks.com`.
 
@@ -47,9 +48,8 @@ curl -s https://<workspace>/ai-gateway/mlflow/v1/models \
   "import json,sys; print([m['id'] for m in json.load(sys.stdin)['data']])"
 ```
 
-> **Note:** The models available differ between workspaces, regions and editions (a trial or
-> Free Edition workspace offers fewer, for example no Claude). Use a name from this list, not one
-> from an example.
+> **Note:** The models available differ between workspaces, regions and editions; Claude, for
+> example, is not offered on every workspace. Use a name from this list, not one from an example.
 
 ---
 
@@ -162,7 +162,9 @@ client.
 # 4. Route the agent's MCP tool calls through the gateway
 
 The **MCP gateway** does for tool calls what the AI gateway does for model calls. Databricks
-serverless compute, where your agents and apps run, can reach it directly.
+serverless compute, where your agents and apps run, can reach it directly. If your workspace
+restricts outbound traffic from serverless compute (a network policy), allow the Highflame gateway
+host.
 
 1. In Studio, open **AI Gateway → MCP Servers → Register MCP Server**.
 2. Enter a name and the server's URL, choose the transport (usually **Streamable HTTP**) and the
