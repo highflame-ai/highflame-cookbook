@@ -16,6 +16,7 @@ the caller before it reaches your provider. No SDK, and no code change beyond th
 | Point Claude Code at the gateway | [`claude.md`](claude.md) |
 | Point Codex at the gateway | [`codex.md`](codex.md) |
 | Point GitHub Copilot at the gateway | [`copilot.md`](copilot.md) |
+| Route a Databricks app or agent's model calls through the gateway | [`databricks.md`](databricks.md) |
 
 The notebook is the one to read first if you are evaluating. The three guides are configuration
 recipes for a tool you already use.
