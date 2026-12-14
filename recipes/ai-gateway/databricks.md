@@ -9,6 +9,9 @@ policies apply to it.
 Nothing changes on the Databricks side. The app keeps its OpenAI client and its Databricks
 credential, and changes two settings: the base URL and the model name.
 
+To guard an agent's prompts and tool calls inside its own code instead, see
+[Shield in Databricks agents](../sdk/databricks-agents.md).
+
 ```text
 Databricks app or agent
         │  OpenAI API
