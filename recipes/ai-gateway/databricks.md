@@ -153,7 +153,16 @@ client = OpenAI(
 )
 ```
 
-Store the Highflame API key as an app secret and expose it to the app as `HIGHFLAME_API_KEY`.
+Give the app what it needs as **App resources**: the Highflame API key as a **secret** resource
+(permission Can Read), and each serving endpoint it calls as a **serving endpoint** resource
+(permission Can Query). Map the secret to an environment variable in `app.yaml`:
+
+```yaml
+env:
+  - name: HIGHFLAME_API_KEY
+    valueFrom: hf-key        # the secret resource's key
+```
+
 The service principal's token is short-lived; call `authenticate()` again when you create a new
 client.
 
