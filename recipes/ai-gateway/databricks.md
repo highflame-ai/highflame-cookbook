@@ -175,6 +175,36 @@ client.
 > as a service principal (its OAuth client ID and secret, kept in a secret scope) or send a token
 > you stored as a secret.
 
+## Inside a Model Serving agent
+
+An agent deployed with `databricks.agents.deploy()` gets a Databricks credential from the serving
+container, and it works through the gateway. It covers only the resources you declared when you
+logged the model, so call those endpoints through the provider whose base URL is
+`/serving-endpoints`:
+
+```python
+mlflow.pyfunc.log_model(
+    ...,
+    resources=[DatabricksServingEndpoint(endpoint_name="databricks-gpt-oss-20b")],
+)
+```
+
+```python
+databricks_auth = WorkspaceClient().config.authenticate()   # inside predict(), at run time
+
+client = OpenAI(
+    base_url="https://gateway.highflame.ai/llm/v1",
+    api_key="unused",
+    default_headers={**databricks_auth, "X-Highflame-APIKey": os.environ["HIGHFLAME_API_KEY"]},
+)
+client.chat.completions.create(model="databricks-serving/databricks-gpt-oss-20b", messages=[...])
+```
+
+A model you did not declare is refused. A Unity Gateway model such as `system.ai.gpt-oss-20b`, for
+example, returns 404 `does not exist`. To reach models you can't declare, give the agent a service
+principal's OAuth client ID and secret through `environment_vars` (the secret as
+`{{secrets/<scope>/<key>}}`) and authenticate as that service principal, as in a job.
+
 ## In an Agent Bricks agent
 
 An Agent Bricks agent (`agentbricks init --framework langgraph`) is a Databricks App, so it works the
@@ -251,16 +281,44 @@ The reply lists the tools you enabled.
 
 ## Databricks' own MCP servers
 
-Databricks' managed MCP servers can sit behind the gateway too. For example, the sandbox server
-at `https://<workspace>/ai-gateway/mcp-services/system.ai.sandbox` lets an agent run Python or
-shell code. Register it as in steps 1 to 3 with **Bearer Token** auth. Under **Custom Headers**,
-the `Authorization` value is `Bearer <token>`. The gateway uses that token to discover the
-server's tools and to call them.
+Databricks' managed MCP servers can sit behind the gateway too:
+
+| Server | URL |
+| --- | --- |
+| Sandbox (run Python or shell code) | `https://<workspace>/ai-gateway/mcp-services/system.ai.sandbox` |
+| Genie space | `https://<workspace>/api/2.0/mcp/genie/<space-id>` |
+| Unity Catalog functions in a schema | `https://<workspace>/api/2.0/mcp/functions/<catalog>/<schema>` |
+
+Register each as in steps 1 to 3 with **Bearer Token** auth. Under **Custom Headers**, the
+`Authorization` value is `Bearer <token>`. The gateway uses that token to discover the server's
+tools and to call them.
 
 > [!IMPORTANT]
 > With Bearer Token auth, every call through the server runs as the token's owner in Databricks.
-> Use a **service principal's** token with only the grants the agent needs, not a person's
-> personal access token.
+> Use a **service principal** with only the grants the agent needs, not a person's token.
+
+A service principal's OAuth token expires after an hour, so it can't be stored in a registration.
+Create a personal access token on behalf of the service principal instead, with a lifetime you
+rotate before it ends:
+
+```python
+from databricks.sdk import WorkspaceClient
+from databricks.sdk.service import settings
+
+w = WorkspaceClient()   # as a workspace admin
+w.token_management.update_permissions(access_control_list=[settings.TokenAccessControlRequest(
+    service_principal_name="<sp-application-id>",
+    permission_level=settings.TokenPermissionLevel.CAN_USE)])
+token = w.token_management.create_obo_token(
+    application_id="<sp-application-id>", lifetime_seconds=90 * 86400).token_value
+```
+
+The service principal needs the `workspace-access` and `databricks-sql-access` entitlements
+(without them every MCP call is refused with 403), plus what each server reads:
+
+- **Genie:** **Can Run** on the space, **Can Use** on its SQL warehouse, and `SELECT` on the
+  space's tables.
+- **Unity Catalog functions:** `USE CATALOG`, `USE SCHEMA` and `EXECUTE` on the functions.
 
 The gateway checks tool arguments before they reach Databricks. With **Secrets Detection** on, a
 key in the code an agent sends to `run_code` is replaced with `[REDACTED]` before it runs.
@@ -280,6 +338,53 @@ key in the code an agent sends to `run_code` is replaced with `[REDACTED]` befor
 
    With the policy set to `enforce`, Highflame refuses or redacts the request before it reaches
    Databricks, depending on the policy's action.
+
+---
+
+# 6. Set up a team: one project per workspace, one key per agent
+
+When each team has its own Databricks workspace, give each workspace its own Highflame project.
+Set up steps 2 and 4 there: the providers, the MCP servers and the policies.
+
+Give **each agent its own Highflame API key**, not a key shared by the whole team. The gateway
+and Shield then attribute every call to that agent, and you can stop one agent without stopping
+the rest (step 7). Register the agent in the team's project with the Python SDK, using a key that
+may register agents:
+
+```python
+from highflame.zeroid import ZeroIDClient
+
+z = ZeroIDClient(api_key=os.environ["HIGHFLAME_API_KEY"])
+registered = z.agents.register(name="triage-agent", external_id="triage-agent")
+agent_id = registered.agent.id
+api_key = registered.api_key  # shown once: store it straight away
+```
+
+Store the key in the workspace's secret scope and give it only to that agent: as an App secret
+resource for an App or Agent Bricks agent, or through `environment_vars` for a Model Serving
+agent (see [Shield in Databricks agents](../sdk/databricks-agents.md)). The agent sends it in
+`X-Highflame-APIKey` and to Shield, exactly as above.
+
+---
+
+# 7. Stop an agent
+
+Deactivate the agent's identity:
+
+```python
+z.agents.deactivate(agent_id)
+```
+
+- **Shield** refuses the agent within seconds.
+- **The gateway** refuses it once its cached token for the key expires, **up to 14 minutes**
+  later (highflame-ai/highflame-firehog#807 tracks bringing this down to seconds).
+- Deactivation revokes the key. To bring the agent back, use `z.agents.reactivate(agent_id)`,
+  which issues a new key, and store that.
+
+> [!IMPORTANT]
+> Deactivating stops what goes through Highflame. With the gateway in bring-your-own-key mode,
+> the agent still holds its Databricks credential and can call Databricks directly. To stop it
+> completely, also stop the App or serving endpoint in Databricks, or remove its grants.
 
 ---
 
