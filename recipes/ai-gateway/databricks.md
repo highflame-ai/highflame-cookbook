@@ -138,36 +138,29 @@ print(resp.output_text)
 
 ## Inside a Databricks App
 
-A Databricks App runs as its own service principal. Get the Databricks credential from the
-Databricks SDK instead of a stored token:
+A Databricks App runs as its own service principal. Build the client once, and send the
+service principal's short-lived token from the Databricks SDK with each call:
 
 ```python
 from databricks.sdk import WorkspaceClient
 
-databricks_auth = WorkspaceClient().config.authenticate()   # {"Authorization": "Bearer ..."}
-
+w = WorkspaceClient()                                         # refreshes its own token
 client = OpenAI(
     base_url="https://gateway.highflame.ai/llm/v1",
-    api_key="unused",                                         # replaced by the header below
-    default_headers={
-        **databricks_auth,
-        "X-Highflame-APIKey": os.environ["HIGHFLAME_API_KEY"],
-    },
+    api_key="unused",                                         # replaced per call below
+    default_headers={"X-Highflame-APIKey": os.environ["HIGHFLAME_API_KEY"]},
+)
+
+resp = client.chat.completions.create(
+    model="databricks/system.ai.gpt-oss-20b",
+    messages=[...],
+    extra_headers=w.config.authenticate(),                    # {"Authorization": "Bearer ..."}
 )
 ```
 
-Give the app what it needs as **App resources**: the Highflame API key as a **secret** resource
-(permission Can Read), and each serving endpoint it calls as a **serving endpoint** resource
-(permission Can Query). Map the secret to an environment variable in `app.yaml`:
-
-```yaml
-env:
-  - name: HIGHFLAME_API_KEY
-    valueFrom: hf-key        # the secret resource's key
-```
-
-The service principal's token is short-lived; call `authenticate()` again when you create a new
-client.
+Give the App each serving endpoint it calls as a **serving endpoint** resource (Can Query), and
+its Highflame key as a **secret** resource mapped to `HIGHFLAME_API_KEY` in `app.yaml` (see
+[Give the App the key](../sdk/databricks-agents.md#give-the-app-the-key)).
 
 > **Important:** Use a credential that can leave Databricks. In a Databricks **job or notebook**,
 > `authenticate()` returns a built-in credential that Databricks accepts only from inside its own
@@ -189,15 +182,15 @@ mlflow.pyfunc.log_model(
 )
 ```
 
-```python
-databricks_auth = WorkspaceClient().config.authenticate()   # inside predict(), at run time
+Build `w` and `client` as in the App, on the first request (serving injects environment variables
+at run time), and send `extra_headers=w.config.authenticate()` with each call:
 
-client = OpenAI(
-    base_url="https://gateway.highflame.ai/llm/v1",
-    api_key="unused",
-    default_headers={**databricks_auth, "X-Highflame-APIKey": os.environ["HIGHFLAME_API_KEY"]},
+```python
+client.chat.completions.create(
+    model="databricks-serving/databricks-gpt-oss-20b",
+    messages=[...],
+    extra_headers=w.config.authenticate(),
 )
-client.chat.completions.create(model="databricks-serving/databricks-gpt-oss-20b", messages=[...])
 ```
 
 A model you did not declare is refused. A Unity Gateway model such as `system.ai.gpt-oss-20b`, for
@@ -228,7 +221,7 @@ def _gateway_model(endpoint: str) -> ChatOpenAI:
 ```
 
 Pass `model=_gateway_model(endpoint)` to `create_agent` in place of the template's
-`_RoutedChatDatabricks(...)`. Give the App the Highflame key as a secret resource, as above.
+`_RoutedChatDatabricks(...)`. Give the App its Highflame key as a secret resource, as above.
 
 The template's MCP servers are listed in `agent/mcps.py`. To reach a server through the MCP gateway
 (step 4), return it as an `MCPServer` with the proxy URL and your Highflame key:
@@ -300,7 +293,7 @@ tools and to call them.
 > server page says *"This target needs a per-user identity"*, it was saved as OAuth: change it to
 > **Bearer Token** on the server's **Settings** tab and enter the token.
 
-New servers start with every tool off. On the server's **Tools** tab, choose **Enable all**.
+Then enable the tools agents may use (step 3).
 
 > [!IMPORTANT]
 > With Bearer Token auth, every call through the server runs as the token's owner in Databricks.
@@ -403,5 +396,3 @@ z.agents.deactivate(agent_id)
   (rate limits, usage tracking, guardrails). They keep working; Highflame sits in front of them.
 - **Responses that carry reasoning.** Some Databricks models add a `reasoning_content` field to
   the message. The gateway passes it through unchanged.
-- **Credentials.** The gateway is bring-your-own-key: it never stores your Databricks credential.
-  Use a short-lived token or a service principal, never a personal token in a deployed app.

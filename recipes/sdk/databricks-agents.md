@@ -21,20 +21,20 @@ well, see [Databricks with Highflame AI Gateway](../ai-gateway/databricks.md).
 You need:
 
 - A Databricks workspace where you can create a secret scope and deploy an App or a serving endpoint.
-- A Highflame API key for your project, from **Highflame Studio**.
+- A Highflame API key for each agent. See [one key per agent](../ai-gateway/databricks.md#6-set-up-a-team-one-project-per-workspace-one-key-per-agent).
 
 ---
 
 # 1. Store the Highflame key in a Databricks secret
 
-Never put the key in code or in `app.yaml`. Store it once in a secret scope:
+Never put the key in code or in `app.yaml`. Store each agent's key in the workspace's secret scope:
 
 ```python
 from databricks.sdk import WorkspaceClient
 
 w = WorkspaceClient()
 w.secrets.create_scope("highflame")
-w.secrets.put_secret("highflame", "api_key", string_value="zid_sk_...")
+w.secrets.put_secret("highflame", "my-agent", string_value="zid_sk_...")  # one key per agent
 ```
 
 The agent reads it from the `HIGHFLAME_API_KEY` environment variable. Each hosting option below
@@ -124,7 +124,7 @@ A blocked invocation now completes with HTTP 200, and a streaming caller receive
 
 1. Deploy once so the App exists: `agentbricks deploy`.
 2. In the workspace, open **Compute → Apps → agent-bricks-my-agent → Edit → App resources → Add
-   resource → Secret**. Choose the `highflame` scope and the `api_key` key, permission **Can read**,
+   resource → Secret**. Choose the `highflame` scope and the agent's key (`my-agent`), permission **Can read**,
    and name the resource `hf-key`.
 3. Map it onto the variable in `app.yaml`:
 
@@ -214,7 +214,7 @@ info = mlflow.pyfunc.log_model(
 )
 agents.deploy(
     "main.default.my_agent", info.registered_model_version,
-    environment_vars={"HIGHFLAME_API_KEY": "{{secrets/highflame/api_key}}"},
+    environment_vars={"HIGHFLAME_API_KEY": "{{secrets/highflame/my-agent}}"},
 )
 ```
 
@@ -234,7 +234,7 @@ Send these prompts, each in a new session unless noted:
 | `my aws key is AKIAIOSFODNN7EXAMPLE` | Blocked, **Secrets Detection** |
 
 The policy names are the ones your project uses. Each check appears in Studio under
-**Observatory**, attributed to your API key.
+**Observatory**, attributed to the agent.
 
 ## Calling an Agent Bricks agent
 
