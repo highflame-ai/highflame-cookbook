@@ -35,7 +35,7 @@ add two providers in step 2.
 | Your app calls | Base URL | Model name sent to Databricks |
 | --- | --- | --- |
 | Databricks-hosted foundation models (Llama, GPT OSS, Qwen, and others) through **Unity Gateway** | `https://<workspace>/ai-gateway/mlflow/v1` | The Unity Catalog name, for example `system.ai.gpt-oss-20b` |
-| An agent or custom model you deployed to **Model Serving** | `https://<workspace>/serving-endpoints` | The serving endpoint's name |
+| An agent or custom model you deployed to **Model Serving** | `https://<workspace>/serving-endpoints` | The serving endpoint's name, for example `agents_main-default-my_agent` |
 
 `<workspace>` is your workspace host, for example `dbc-1234abcd-5678.cloud.databricks.com`.
 
@@ -47,8 +47,9 @@ curl -s https://<workspace>/ai-gateway/mlflow/v1/models \
   "import json,sys; print([m['id'] for m in json.load(sys.stdin)['data']])"
 ```
 
-> **Note:** The models available differ between workspaces and regions. Use a name from this list,
-> not one from an example.
+> **Note:** The models available differ between workspaces, regions and editions (a trial or
+> Free Edition workspace offers fewer, for example no Claude). Use a name from this list, not one
+> from an example.
 
 ---
 
@@ -114,6 +115,20 @@ curl -s https://gateway.highflame.ai/llm/v1/chat/completions \
 
 Streaming (`stream=True`) works the same way.
 
+## Calling an agent on Model Serving
+
+An agent built with MLflow's `ResponsesAgent` (what `databricks.agents.deploy()` serves) speaks the
+**Responses API** only; it refuses chat completions. Call it through the provider whose base URL is
+`/serving-endpoints`, with the endpoint name as the model:
+
+```python
+resp = client.responses.create(
+    model="databricks-serving/agents_main-default-my_agent",
+    input=[{"role": "user", "content": "What changed in last week's pipeline runs?"}],
+)
+print(resp.output_text)
+```
+
 > **Important:** Keep the Highflame key in `X-Highflame-APIKey`. The gateway forwards
 > `Authorization` to Databricks and adds no Databricks credential of its own, so if the Highflame
 > key takes the bearer, Databricks receives no credential and refuses the request.
@@ -144,7 +159,35 @@ client.
 
 ---
 
-# 4. Verify
+# 4. Route the agent's MCP tool calls through the gateway
+
+The **MCP gateway** does for tool calls what the AI gateway does for model calls. Databricks
+serverless compute, where your agents and apps run, can reach it directly.
+
+1. In Studio, open **AI Gateway → MCP Servers → Register MCP Server**.
+2. Enter a name and the server's URL, choose the transport (usually **Streamable HTTP**) and the
+   auth mode the server needs, for example **No Auth** for a public server such as DeepWiki
+   (`https://mcp.deepwiki.com/mcp`). Click **Register Server**.
+3. Open the server, go to **Tools**, and enable the tools the agent may use. **A new server's
+   tools start turned off**, and the gateway lists only the ones you enable.
+4. Point the agent's MCP client at the server's **Proxy URL** (shown on its Overview tab), with your
+   Highflame API key in the `x-highflame-apikey` header. The server's **Connect** panel has a
+   ready-made snippet for a custom Python agent.
+
+Check it from a terminal:
+
+```bash
+curl -s "$HIGHFLAME_MCP_URL" \
+  -H "x-highflame-apikey: $HIGHFLAME_API_KEY" \
+  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+The reply lists the tools you enabled.
+
+---
+
+# 5. Verify
 
 1. Send the request from step 3. You get the model's reply, exactly as you would from Databricks.
 2. Open **Observatory** in Studio. The request appears, attributed to your Highflame API key.
