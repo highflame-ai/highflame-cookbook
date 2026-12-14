@@ -172,6 +172,50 @@ client.
 > as a service principal (its OAuth client ID and secret, kept in a secret scope) or send a token
 > you stored as a secret.
 
+## In an Agent Bricks agent
+
+An Agent Bricks agent (`agentbricks init --framework langgraph`) is a Databricks App, so it works the
+same way. The template's model is a `ChatDatabricks` built in `create_agent_graph` in
+`agent/agent.py`. Swap it for an OpenAI-compatible client pointed at the gateway (add
+`langchain-openai` to `pyproject.toml`):
+
+```python
+from langchain_openai import ChatOpenAI
+
+
+def _gateway_model(endpoint: str) -> ChatOpenAI:
+    # The graph is rebuilt every turn, so each turn gets a fresh App token.
+    bearer = _app_workspace_client().config.authenticate()["Authorization"].removeprefix("Bearer ")
+    return ChatOpenAI(
+        base_url="https://gateway.highflame.ai/llm/v1",
+        api_key=bearer,
+        default_headers={"X-Highflame-APIKey": os.environ["HIGHFLAME_API_KEY"]},
+        model=f"databricks/{endpoint}",  # for example databricks/system.ai.gpt-oss-120b
+    )
+```
+
+Pass `model=_gateway_model(endpoint)` to `create_agent` in place of the template's
+`_RoutedChatDatabricks(...)`. Give the App the Highflame key as a secret resource, as above.
+
+The template's MCP servers are listed in `agent/mcps.py`. To reach a server through the MCP gateway
+(step 4), return it as an `MCPServer` with the proxy URL and your Highflame key:
+
+```python
+import os
+
+from databricks_langchain import MCPServer
+
+
+def build_mcp_servers():
+    return [
+        MCPServer(
+            name="deepwiki",
+            url="<the server's Proxy URL from Studio>",
+            headers={"x-highflame-apikey": os.environ["HIGHFLAME_API_KEY"]},
+        )
+    ]
+```
+
 ---
 
 # 4. Route the agent's MCP tool calls through the gateway
