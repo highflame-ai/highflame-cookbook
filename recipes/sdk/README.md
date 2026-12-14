@@ -21,6 +21,12 @@ marimo run 01_quickstart.py   # or open any notebook below
 | [`03_agentic_sessions.py`](03_agentic_sessions.py) | Cross-turn session tracking, full OpenAI loop, session delta debug | 15 min |
 | [`04_wave_d_decisions.py`](04_wave_d_decisions.py) | All five AARM decisions: allow / deny / modify / step_up / defer | 10 min |
 
+## Guides
+
+| Guide | What it covers |
+|---|---|
+| [`databricks-agents.md`](databricks-agents.md) | Shield in Databricks agents: Agent Bricks (Agent Runtime) and Model Serving, with the LangGraph middleware |
+
 ---
 
 ## Setup
