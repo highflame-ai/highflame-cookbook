@@ -202,6 +202,22 @@ curl -s "$HIGHFLAME_MCP_URL" \
 
 The reply lists the tools you enabled.
 
+## Databricks' own MCP servers
+
+Databricks' managed MCP servers can sit behind the gateway too. For example, the sandbox server
+at `https://<workspace>/ai-gateway/mcp-services/system.ai.sandbox` lets an agent run Python or
+shell code. Register it as in steps 1 to 3 with **Bearer Token** auth. Under **Custom Headers**,
+the `Authorization` value is `Bearer <token>`. The gateway uses that token to discover the
+server's tools and to call them.
+
+> [!IMPORTANT]
+> With Bearer Token auth, every call through the server runs as the token's owner in Databricks.
+> Use a **service principal's** token with only the grants the agent needs, not a person's
+> personal access token.
+
+The gateway checks tool arguments before they reach Databricks. With **Secrets Detection** on, a
+key in the code an agent sends to `run_code` is replaced with `[REDACTED]` before it runs.
+
 ---
 
 # 5. Verify
