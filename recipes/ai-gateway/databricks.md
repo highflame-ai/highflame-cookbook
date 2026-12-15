@@ -182,6 +182,9 @@ mlflow.pyfunc.log_model(
 )
 ```
 
+`log_model` checks the model by calling `predict` once in the notebook, so set `HIGHFLAME_API_KEY`
+there first, as in [Model Serving](../sdk/databricks-agents.md#3-model-serving).
+
 Build `w` and `client` as in the App, on the first request (serving injects environment variables
 at run time), and send `extra_headers=w.config.authenticate()` with each call:
 
