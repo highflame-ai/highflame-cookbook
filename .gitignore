@@ -23,3 +23,9 @@ __marimo__/
 # proxy's env file there, with your keys.
 _highflame_litellm/
 _highflame_litellm_cost/
+
+# Terraform working files. State holds every attribute of what it manages.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
