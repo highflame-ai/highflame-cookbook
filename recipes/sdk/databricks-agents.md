@@ -43,8 +43,23 @@ w.secrets.put_secret("highflame", "my-agent", string_value="zid_sk_...")  # one 
 The agent reads it from the `HIGHFLAME_API_KEY` environment variable. Each hosting option below
 shows how to map the secret onto that variable.
 
-The SDK talks to Highflame's hosted service by default. For another deployment, also set
-`HIGHFLAME_BASE_URL` and `HIGHFLAME_TOKEN_URL`. The token URL is not derived from the base URL.
+The SDK talks to Highflame's hosted service by default and reads no environment variables for
+its URLs. For another deployment, pass `base_url` and `token_url` to `Highflame(...)`. The token URL
+is not derived from the base URL: with only `base_url` set, the SDK still sends your key to the
+hosted token endpoint. The snippets below read both URLs from `HIGHFLAME_BASE_URL` and
+`HIGHFLAME_TOKEN_URL` when you set them, and use the hosted service otherwise:
+
+```python
+import os
+
+from highflame import Highflame
+
+client = Highflame(
+    api_key=os.environ["HIGHFLAME_API_KEY"],
+    base_url=os.environ.get("HIGHFLAME_BASE_URL") or "https://api.highflame.ai",
+    token_url=os.environ.get("HIGHFLAME_TOKEN_URL") or "https://auth.highflame.ai/oauth2/token",
+)
+```
 
 ---
 
@@ -82,7 +97,11 @@ from highflame.integrations.langgraph import HighflameMiddleware
 
 @lru_cache(maxsize=1)
 def _highflame() -> Highflame:
-    return Highflame(api_key=os.environ["HIGHFLAME_API_KEY"])
+    return Highflame(
+        api_key=os.environ["HIGHFLAME_API_KEY"],
+        base_url=os.environ.get("HIGHFLAME_BASE_URL") or "https://api.highflame.ai",
+        token_url=os.environ.get("HIGHFLAME_TOKEN_URL") or "https://auth.highflame.ai/oauth2/token",
+    )
 ```
 
 ```python
@@ -139,6 +158,11 @@ A blocked invocation now completes with HTTP 200, and a streaming caller receive
    env:
      - name: HIGHFLAME_API_KEY
        valueFrom: hf-key
+     # Only for a deployment other than Highflame's hosted service:
+     # - name: HIGHFLAME_BASE_URL
+     #   value: https://<shield-host>
+     # - name: HIGHFLAME_TOKEN_URL
+     #   value: https://<authn-host>/oauth2/token
    ```
 
 4. Deploy again: `agentbricks deploy`.
@@ -178,7 +202,11 @@ class GuardedAgent(ResponsesAgent):
         return create_agent(
             model=ChatDatabricks(endpoint="databricks-gpt-oss-120b"),
             tools=[...],
-            middleware=[HighflameMiddleware(Highflame(api_key=os.environ["HIGHFLAME_API_KEY"]))],
+            middleware=[HighflameMiddleware(Highflame(
+                api_key=os.environ["HIGHFLAME_API_KEY"],
+                base_url=os.environ.get("HIGHFLAME_BASE_URL") or "https://api.highflame.ai",
+                token_url=os.environ.get("HIGHFLAME_TOKEN_URL") or "https://auth.highflame.ai/oauth2/token",
+            ))],
         )
 
     def predict(self, request: ResponsesAgentRequest) -> ResponsesAgentResponse:
@@ -209,10 +237,19 @@ mlflow.models.set_model(GuardedAgent())
 > fixed fallback such as `"default"` puts every caller in one session, so one bad prompt blocks
 > everybody.
 
-Log it with the SDK in its requirements, and pass the key from the secret when you deploy:
+Log it with the SDK in its requirements, and pass the key from the secret when you deploy.
+`log_model` checks the model by calling `predict` once in the notebook, which builds the agent, so
+set the key in the notebook first. Without it, `log_model` fails with `KeyError: 'HIGHFLAME_API_KEY'`.
 
 ```python
+import os
+
 from databricks import agents
+
+os.environ["HIGHFLAME_API_KEY"] = dbutils.secrets.get("highflame", "my-agent")
+# Only for a deployment other than Highflame's hosted service:
+# os.environ["HIGHFLAME_BASE_URL"] = "https://<shield-host>"
+# os.environ["HIGHFLAME_TOKEN_URL"] = "https://<authn-host>/oauth2/token"
 
 info = mlflow.pyfunc.log_model(
     name="agent",
@@ -223,11 +260,19 @@ info = mlflow.pyfunc.log_model(
 )
 agents.deploy(
     "main.default.my_agent", info.registered_model_version,
-    environment_vars={"HIGHFLAME_API_KEY": "{{secrets/highflame/my-agent}}"},
+    environment_vars={
+        "HIGHFLAME_API_KEY": "{{secrets/highflame/my-agent}}",
+        # Only for a deployment other than Highflame's hosted service:
+        # "HIGHFLAME_BASE_URL": "https://<shield-host>",
+        # "HIGHFLAME_TOKEN_URL": "https://<authn-host>/oauth2/token",
+    },
 )
 ```
 
 Pin `mcp<2`. The current `databricks-langchain` fails to import with `mcp` 2.x.
+
+On Databricks Free Edition, add `scale_to_zero=True` to `agents.deploy`. Without it, the deploy
+fails with "Scale to zero must be enabled for this workspace".
 
 ---
 
