@@ -378,8 +378,9 @@ z.agents.deactivate(agent_id)
 ```
 
 - **Shield** refuses the agent within seconds.
-- **The gateway** refuses it once its cached token for the key expires, **up to 14 minutes**
-  later. highflame-ai/highflame-firehog#808, in review, brings this down to seconds.
+- **The gateway** refuses it within seconds: it checks its cached token for the key against
+  the revocation feed. A gateway older than highflame-ai/highflame-firehog#808 refuses it only
+  once that cached token expires, **up to 14 minutes** later.
 - Deactivation revokes the key. To bring the agent back, use `z.agents.reactivate(agent_id)`,
   which issues a new key, and store that.
 
