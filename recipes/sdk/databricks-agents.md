@@ -46,20 +46,28 @@ shows how to map the secret onto that variable.
 The SDK talks to Highflame's hosted service by default and reads no environment variables for
 its URLs. For another deployment, pass `base_url` and `token_url` to `Highflame(...)`. The token URL
 is not derived from the base URL: with only `base_url` set, the SDK still sends your key to the
-hosted token endpoint. The snippets below read both URLs from `HIGHFLAME_BASE_URL` and
-`HIGHFLAME_TOKEN_URL` when you set them, and use the hosted service otherwise:
+hosted token endpoint. Both hosting options below build the client with this function, which reads
+the URLs from `HIGHFLAME_BASE_URL` and `HIGHFLAME_TOKEN_URL` when they are set and uses the hosted
+service otherwise:
 
 ```python
 import os
+from functools import lru_cache
 
 from highflame import Highflame
 
-client = Highflame(
-    api_key=os.environ["HIGHFLAME_API_KEY"],
-    base_url=os.environ.get("HIGHFLAME_BASE_URL") or "https://api.highflame.ai",
-    token_url=os.environ.get("HIGHFLAME_TOKEN_URL") or "https://auth.highflame.ai/oauth2/token",
-)
+
+@lru_cache(maxsize=1)
+def highflame_client() -> Highflame:
+    return Highflame(
+        api_key=os.environ["HIGHFLAME_API_KEY"],
+        base_url=os.environ.get("HIGHFLAME_BASE_URL") or "https://api.highflame.ai",
+        token_url=os.environ.get("HIGHFLAME_TOKEN_URL") or "https://auth.highflame.ai/oauth2/token",
+    )
 ```
+
+For another deployment, set `HIGHFLAME_BASE_URL` and `HIGHFLAME_TOKEN_URL` wherever the steps
+below set `HIGHFLAME_API_KEY`.
 
 ---
 
@@ -84,24 +92,11 @@ dependencies = [
 
 ## Add the middleware
 
-In `agent/agent.py`, build one Highflame client and append the middleware to the list the template
-passes to `create_agent`:
+In `agent/agent.py`, add `highflame_client()` from [section 1](#1-store-the-highflame-key-in-a-databricks-secret)
+and append the middleware to the list the template passes to `create_agent`:
 
 ```python
-import os
-from functools import lru_cache
-
-from highflame import Highflame
 from highflame.integrations.langgraph import HighflameMiddleware
-
-
-@lru_cache(maxsize=1)
-def _highflame() -> Highflame:
-    return Highflame(
-        api_key=os.environ["HIGHFLAME_API_KEY"],
-        base_url=os.environ.get("HIGHFLAME_BASE_URL") or "https://api.highflame.ai",
-        token_url=os.environ.get("HIGHFLAME_TOKEN_URL") or "https://auth.highflame.ai/oauth2/token",
-    )
 ```
 
 ```python
@@ -109,7 +104,7 @@ def _highflame() -> Highflame:
         [HumanInTheLoopMiddleware(interrupt_on=REQUIRE_APPROVAL)] if REQUIRE_APPROVAL else []
     )
     # Last in the list is the innermost, so each check names the model this call really uses.
-    middleware.append(HighflameMiddleware(_highflame(), mode="enforce"))
+    middleware.append(HighflameMiddleware(highflame_client(), mode="enforce"))
 ```
 
 Sessions need no work. Agent Bricks requires a `session_id` on every invocation and uses it as the
@@ -158,11 +153,6 @@ A blocked invocation now completes with HTTP 200, and a streaming caller receive
    env:
      - name: HIGHFLAME_API_KEY
        valueFrom: hf-key
-     # Only for a deployment other than Highflame's hosted service:
-     # - name: HIGHFLAME_BASE_URL
-     #   value: https://<shield-host>
-     # - name: HIGHFLAME_TOKEN_URL
-     #   value: https://<authn-host>/oauth2/token
    ```
 
 4. Deploy again: `agentbricks deploy`.
@@ -171,11 +161,11 @@ A blocked invocation now completes with HTTP 200, and a streaming caller receive
 
 # 3. Model Serving
 
-Wrap the LangGraph agent in an MLflow `ResponsesAgent`:
+Wrap the LangGraph agent in an MLflow `ResponsesAgent`, in an `agent.py` that also holds
+`highflame_client()` from [section 1](#1-store-the-highflame-key-in-a-databricks-secret):
 
 ```python
 import logging
-import os
 import uuid
 
 import mlflow
@@ -195,18 +185,13 @@ class GuardedAgent(ResponsesAgent):
     def _build(self):
         # Build on the first request: serving injects environment variables at run time.
         from databricks_langchain import ChatDatabricks
-        from highflame import Highflame
         from highflame.integrations.langgraph import HighflameMiddleware
         from langchain.agents import create_agent
 
         return create_agent(
             model=ChatDatabricks(endpoint="databricks-gpt-oss-120b"),
             tools=[...],
-            middleware=[HighflameMiddleware(Highflame(
-                api_key=os.environ["HIGHFLAME_API_KEY"],
-                base_url=os.environ.get("HIGHFLAME_BASE_URL") or "https://api.highflame.ai",
-                token_url=os.environ.get("HIGHFLAME_TOKEN_URL") or "https://auth.highflame.ai/oauth2/token",
-            ))],
+            middleware=[HighflameMiddleware(highflame_client())],
         )
 
     def predict(self, request: ResponsesAgentRequest) -> ResponsesAgentResponse:
@@ -247,9 +232,6 @@ import os
 from databricks import agents
 
 os.environ["HIGHFLAME_API_KEY"] = dbutils.secrets.get("highflame", "my-agent")
-# Only for a deployment other than Highflame's hosted service:
-# os.environ["HIGHFLAME_BASE_URL"] = "https://<shield-host>"
-# os.environ["HIGHFLAME_TOKEN_URL"] = "https://<authn-host>/oauth2/token"
 
 info = mlflow.pyfunc.log_model(
     name="agent",
@@ -260,12 +242,7 @@ info = mlflow.pyfunc.log_model(
 )
 agents.deploy(
     "main.default.my_agent", info.registered_model_version,
-    environment_vars={
-        "HIGHFLAME_API_KEY": "{{secrets/highflame/my-agent}}",
-        # Only for a deployment other than Highflame's hosted service:
-        # "HIGHFLAME_BASE_URL": "https://<shield-host>",
-        # "HIGHFLAME_TOKEN_URL": "https://<authn-host>/oauth2/token",
-    },
+    environment_vars={"HIGHFLAME_API_KEY": "{{secrets/highflame/my-agent}}"},
 )
 ```
 
