@@ -102,6 +102,8 @@ When Shield blocks a step, the middleware raises `BlockedError`. Left alone, the
 with HTTP 500 and `AGENT_ERROR`. Catch it in `runtime/adapter.py` so the caller gets a normal reply:
 
 ```python
+import logging
+
 from highflame import BlockedError
 
 
@@ -115,7 +117,9 @@ async def invoke(value: Any, context: InvocationContext) -> dict:
 
 async def _blocked(error: BlockedError, context: InvocationContext) -> dict:
     """Answer a Highflame block with a normal assistant reply instead of a failed invocation."""
-    message = {"type": "ai", "content": f"Blocked by Highflame: {error.response.policy_reason}"}
+    # The reason stays in your logs: echoing it tells a prober which rule fired.
+    logging.warning("Highflame blocked %s: %s", error.response.request_id, error.response.policy_reason)
+    message = {"type": "ai", "content": f"Blocked by Highflame (request {error.response.request_id})."}
     await context.emit({"type": "message", "message": message})  # for streaming callers
     return {"output": [message], "status": "completed"}
 ```
@@ -146,6 +150,7 @@ A blocked invocation now completes with HTTP 200, and a streaming caller receive
 Wrap the LangGraph agent in an MLflow `ResponsesAgent`:
 
 ```python
+import logging
 import os
 import uuid
 
@@ -189,8 +194,9 @@ class GuardedAgent(ResponsesAgent):
                 config={"configurable": {"thread_id": conversation or str(uuid.uuid4())}},
             )
             text = _text(state["messages"][-1].content)
-        except BlockedError as e:
-            text = f"Blocked by Highflame: {e.response.policy_reason}"
+        except BlockedError as e:  # the reason goes to your logs, not the caller
+            logging.warning("Highflame blocked %s: %s", e.response.request_id, e.response.policy_reason)
+            text = f"Blocked by Highflame (request {e.response.request_id})."
         return ResponsesAgentResponse(output=[self.create_text_output_item(text=text, id="msg_1")])
 
 

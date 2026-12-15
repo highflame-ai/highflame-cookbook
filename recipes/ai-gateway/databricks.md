@@ -312,7 +312,7 @@ w.token_management.update_permissions(access_control_list=[settings.TokenAccessC
     service_principal_name="<sp-application-id>",
     permission_level=settings.TokenPermissionLevel.CAN_USE)])
 token = w.token_management.create_obo_token(
-    application_id="<sp-application-id>", lifetime_seconds=90 * 86400).token_value
+    application_id="<sp-application-id>", lifetime_seconds=30 * 86400).token_value
 ```
 
 The service principal needs the `workspace-access` and `databricks-sql-access` entitlements
