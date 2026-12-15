@@ -23,6 +23,9 @@ You need:
 - A Databricks workspace where you can create a secret scope and deploy an App or a serving endpoint.
 - A Highflame API key for each agent. See [one key per agent](../ai-gateway/databricks.md#6-set-up-a-team-one-project-per-workspace-one-key-per-agent).
 
+Coming next, for Apps and Agent Bricks: the agent signs in with its App's own Databricks identity,
+so there is no Highflame key to store. See [what changes next](../ai-gateway/databricks.md#8-what-changes-next).
+
 ---
 
 # 1. Store the Highflame key in a Databricks secret

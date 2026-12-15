@@ -379,7 +379,7 @@ z.agents.deactivate(agent_id)
 
 - **Shield** refuses the agent within seconds.
 - **The gateway** refuses it once its cached token for the key expires, **up to 14 minutes**
-  later (highflame-ai/highflame-firehog#807 tracks bringing this down to seconds).
+  later. highflame-ai/highflame-firehog#808, in review, brings this down to seconds.
 - Deactivation revokes the key. To bring the agent back, use `z.agents.reactivate(agent_id)`,
   which issues a new key, and store that.
 
@@ -387,6 +387,31 @@ z.agents.deactivate(agent_id)
 > Deactivating stops what goes through Highflame. With the gateway in bring-your-own-key mode,
 > the agent still holds its Databricks credential and can call Databricks directly. To stop it
 > completely, also stop the App or serving endpoint in Databricks, or remove its grants.
+
+---
+
+# 8. What changes next
+
+> [!NOTE]
+> Not available yet. This section describes the next phase
+> ([ADR 0062](https://github.com/highflame-ai/highflame-architecture/pull/554)); the steps above are
+> what works today.
+
+For agents on Databricks Apps and Agent Bricks:
+
+- **No Highflame key to store.** The agent signs in to Highflame with its App's own Databricks
+  identity. It is registered on first sign-in, in the workspace's project, under that project's
+  policy.
+- **A short-lived session token.** The agent acts on a token that lasts minutes, and the SDK renews
+  it. Stopping the agent in Highflame refuses its next sign-in, and the gateway and Shield refuse
+  its token within seconds.
+- **The gateway holds the Databricks credential.** The agent needs no Databricks grants for the
+  models and MCP servers it reaches through Highflame, so stopping it in Highflame stops those calls
+  too.
+- **One setup script per workspace** creates the project, the trust for the workspace, the
+  providers and the MCP servers.
+
+Model Serving agents keep one key per agent (step 6) for now.
 
 ---
 
