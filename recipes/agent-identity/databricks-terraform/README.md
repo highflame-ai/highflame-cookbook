@@ -17,7 +17,8 @@ One call per workspace (dev, stg, prod) creates what Highflame needs in Databric
   you list. It applies to every team's serverless code in the workspace.
 
 The Highflame side (issuer row, discovery connector, providers) is set in Studio. The
-`studio_steps` output prints the values to enter.
+`studio_steps` output prints the values to enter. The Highflame Terraform provider
+(`terraform-provider-highflame`) manages policies today, not these.
 
 ## Use
 
@@ -83,6 +84,13 @@ The principals are in the workspace `users` group, so they also get whatever tha
 
 ## What is not ready
 
+- **Turning the issuer row on.** Studio enables a workload issuer, and lets it register agents
+  on first contact, only after it answers a token challenge for an audience Highflame picks.
+  A Databricks token's audience is always the workspace id, so it cannot answer. Phase 2
+  sign-in waits for another proof (ADR 0062, Rollout 9).
+- **Direct exchange at Databricks.** The federation policy admits any Highflame token for the
+  team's project, so an agent could exchange its own token at the workspace and skip the
+  gateway (firehog#814, open). Settle that before you apply the data principals.
 - **The issuer row's accepted audience.** ZeroID accepts the workspace id as the audience on
   one row (zeroid#557, not released). Admin and Studio do not have the field yet.
 - **Federated providers.** The gateway's Databricks token exchange is firehog#814 (a draft).
