@@ -1,6 +1,7 @@
 # Databricks: the Databricks side of Highflame, as a Terraform module
 
-> **Not yet run against a real Databricks account.** It passes `terraform validate`.
+> **Applied once to a Databricks trial account (2026-12-16).** The principals, workspace
+> assignments and entitlements were created; the `system` grants need a metastore admin (below).
 > Phase 2 pieces it points at are not released yet (see [What is not ready](#what-is-not-ready)).
 
 One call per workspace (dev, stg, prod) creates what Highflame needs in Databricks
@@ -8,7 +9,8 @@ One call per workspace (dev, stg, prod) creates what Highflame needs in Databric
 
 - **A data principal per team**, assigned to this workspace only. Its federation policy
   lets a Highflame token become it only when the token names that team's Highflame project
-  for this environment (`subject_claim = project_id`). The Highflame gateway exchanges the
+  for this environment (`subject_claim = project_id`) and carries `federation_audience`, which
+  only the gateway's on-behalf exchange at ZeroID mints. The Highflame gateway exchanges the
   agent's token for it when the agent calls a model, Genie or a Unity Catalog function, and
   never hands the Databricks token to the agent.
 - **A discovery principal**, read-only: `workspace-access`, `databricks-sql-access`, and
@@ -65,7 +67,12 @@ A team has a Highflame project per environment, so a dev agent's token never bec
 principal.
 
 Who runs it: an account admin (principals, assignments, federation and network policies)
-and a metastore admin (the `system` grants).
+and a metastore admin (the `system` grants). A workspace admin is refused the `system` grants
+("User does not have MANAGE on Catalog 'system'").
+
+`terraform destroy` deactivates the principals rather than deleting them: at account level the
+Databricks provider defaults `disable_as_user_deletion` to true. Delete them in the account
+console if you want them gone.
 
 ## What you add yourself
 
@@ -88,10 +95,9 @@ The principals are in the workspace `users` group, so they also get whatever tha
   on first contact, only after it answers a token challenge for an audience Highflame picks.
   A Databricks token's audience is always the workspace id, so it cannot answer. The fix is a
   proof with a fresh workspace token (zeroid#559, highflame-admin#1581, highflame-studio#2030).
-- **Direct exchange at Databricks.** The federation policy here admits any Highflame token for
-  the team's project, so an agent could exchange its own token at the workspace and skip the
-  gateway. The fix is an audience only the gateway's exchange at ZeroID can mint (zeroid#560,
-  firehog#814); the policy's `audiences` changes to it. Do not apply the data principals until then.
+- **The gateway's exchange.** The policy accepts only `federation_audience`, which ZeroID will
+  mint only on the gateway's on-behalf exchange (zeroid#560, firehog#814). Until both ship nothing
+  can become a data principal, so applying the module early is safe but the principals do nothing.
 - **The issuer row's accepted audience.** ZeroID accepts the workspace id as the audience on
   one row (zeroid#557, not released). Admin and Studio do not have the field yet
   (highflame-admin#1581, highflame-studio#2030).

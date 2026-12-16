@@ -37,7 +37,13 @@ variable "teams" {
 variable "highflame_issuer" {
   type        = string
   default     = "https://auth.highflame.ai"
-  description = "Highflame's token issuer (ZeroID)."
+  description = "Highflame's token issuer (ZeroID). Databricks reads its /.well-known/openid-configuration when the policy is created."
+}
+
+variable "federation_audience" {
+  type        = string
+  default     = "https://api.highflame.ai/v1/ai-gateway/databricks"
+  description = "The only audience the data principals accept: a resource ZeroID mints only on the gateway's on-behalf exchange (ADR 0062 D9, zeroid#560). An agent's own token never carries it."
 }
 
 variable "egress_allowed_hosts" {
@@ -76,7 +82,7 @@ resource "databricks_service_principal_federation_policy" "data" {
   policy_id            = "highflame"
   oidc_policy = {
     issuer        = var.highflame_issuer
-    audiences     = [var.highflame_issuer]
+    audiences     = [var.federation_audience]
     subject_claim = "project_id"
     subject       = each.value
   }
