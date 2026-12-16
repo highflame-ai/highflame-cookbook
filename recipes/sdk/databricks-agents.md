@@ -21,6 +21,9 @@ well, see [Databricks with Highflame AI Gateway](../ai-gateway/databricks.md).
 You need:
 
 - A Databricks workspace where you can create a secret scope and deploy an App or a serving endpoint.
+- For Agent Bricks, the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install),
+  signed in to the workspace. `agentbricks deploy` runs it, and without it the deploy stops with
+  "No such file or directory: 'databricks'".
 - A Highflame API key for each agent. See [one key per agent](../ai-gateway/databricks.md#6-set-up-a-team-one-project-per-workspace-one-key-per-agent).
 
 Coming next, for Apps and Agent Bricks: the agent signs in with its App's own Databricks identity,
@@ -74,6 +77,9 @@ below set `HIGHFLAME_API_KEY`.
 # 2. Agent Bricks
 
 ## Create the agent
+
+Install the Databricks CLI and sign it in to the workspace first (on macOS:
+`brew install databricks/tap/databricks`). Then:
 
 ```bash
 pip install databricks-agentbricks
@@ -147,10 +153,12 @@ A blocked invocation now completes with HTTP 200, and a streaming caller receive
 2. In the workspace, open **Compute → Apps → agent-bricks-my-agent → Edit → App resources → Add
    resource → Secret**. Choose the `highflame` scope and the agent's key (`my-agent`), permission **Can read**,
    and name the resource `hf-key`.
-3. Map it onto the variable in `app.yaml`:
+3. Map it onto the variable in `app.yaml`. The first deploy already wrote an `env:` list there,
+   so add this entry to that list instead of a second `env:` key:
 
    ```yaml
    env:
+     # ... the entries the first deploy wrote ...
      - name: HIGHFLAME_API_KEY
        valueFrom: hf-key
    ```
@@ -226,10 +234,17 @@ Log it with the SDK in its requirements, and pass the key from the secret when y
 `log_model` checks the model by calling `predict` once in the notebook, which builds the agent, so
 set the key in the notebook first. Without it, `log_model` fails with `KeyError: 'HIGHFLAME_API_KEY'`.
 
+Register the model under a Unity Catalog name, `<catalog>.<schema>.<model>`, in a catalog and
+schema where you can create models. **Catalog** in the workspace sidebar lists them, or run
+`SHOW CATALOGS` in a notebook. The example uses `main`; Databricks Free Edition has no `main`
+catalog, so use `workspace` there.
+
 ```python
 import os
 
 from databricks import agents
+
+UC_MODEL = "main.default.my_agent"  # on Free Edition: "workspace.default.my_agent"
 
 os.environ["HIGHFLAME_API_KEY"] = dbutils.secrets.get("highflame", "my-agent")
 
@@ -238,10 +253,10 @@ info = mlflow.pyfunc.log_model(
     python_model="agent.py",
     pip_requirements=["mlflow", "databricks-langchain", "langchain>=1.3", "langgraph",
                       "highflame>=1.0.1", "mcp<2"],
-    registered_model_name="main.default.my_agent",
+    registered_model_name=UC_MODEL,
 )
 agents.deploy(
-    "main.default.my_agent", info.registered_model_version,
+    UC_MODEL, info.registered_model_version,
     environment_vars={"HIGHFLAME_API_KEY": "{{secrets/highflame/my-agent}}"},
 )
 ```
