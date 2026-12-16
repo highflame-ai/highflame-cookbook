@@ -86,13 +86,15 @@ The principals are in the workspace `users` group, so they also get whatever tha
 
 - **Turning the issuer row on.** Studio enables a workload issuer, and lets it register agents
   on first contact, only after it answers a token challenge for an audience Highflame picks.
-  A Databricks token's audience is always the workspace id, so it cannot answer. Phase 2
-  sign-in waits for another proof (ADR 0062, Rollout 9).
-- **Direct exchange at Databricks.** The federation policy admits any Highflame token for the
-  team's project, so an agent could exchange its own token at the workspace and skip the
-  gateway (firehog#814, open). Settle that before you apply the data principals.
+  A Databricks token's audience is always the workspace id, so it cannot answer. The fix is a
+  proof with a fresh workspace token (zeroid#559, highflame-admin#1581, highflame-studio#2030).
+- **Direct exchange at Databricks.** The federation policy here admits any Highflame token for
+  the team's project, so an agent could exchange its own token at the workspace and skip the
+  gateway. The fix is an audience only the gateway's exchange at ZeroID can mint (zeroid#560,
+  firehog#814); the policy's `audiences` changes to it. Do not apply the data principals until then.
 - **The issuer row's accepted audience.** ZeroID accepts the workspace id as the audience on
-  one row (zeroid#557, not released). Admin and Studio do not have the field yet.
+  one row (zeroid#557, not released). Admin and Studio do not have the field yet
+  (highflame-admin#1580, highflame-studio#2030).
 - **Federated providers.** The gateway's Databricks token exchange is firehog#814 (a draft).
 - **Agent sign-in** is `highflame.integrations.databricks` (highflame-sdk#279, in review).
 
