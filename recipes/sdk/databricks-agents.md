@@ -22,8 +22,8 @@ You need:
 
 - A Databricks workspace where you can create a secret scope and deploy an App or a serving endpoint.
 - For Agent Bricks, the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install),
-  signed in to the workspace. `agentbricks deploy` runs it, and without it the deploy stops with
-  "No such file or directory: 'databricks'".
+  signed in to the workspace (on macOS: `brew install databricks/tap/databricks`). `agentbricks deploy`
+  runs it, and without it the deploy stops with "No such file or directory: 'databricks'".
 - A Highflame API key for each agent. See [one key per agent](../ai-gateway/databricks.md#6-set-up-a-team-one-project-per-workspace-one-key-per-agent).
 
 Coming next, for Apps and Agent Bricks: the agent signs in with its App's own Databricks identity,
@@ -77,9 +77,6 @@ below set `HIGHFLAME_API_KEY`.
 # 2. Agent Bricks
 
 ## Create the agent
-
-Install the Databricks CLI and sign it in to the workspace first (on macOS:
-`brew install databricks/tap/databricks`). Then:
 
 ```bash
 pip install databricks-agentbricks
@@ -234,17 +231,16 @@ Log it with the SDK in its requirements, and pass the key from the secret when y
 `log_model` checks the model by calling `predict` once in the notebook, which builds the agent, so
 set the key in the notebook first. Without it, `log_model` fails with `KeyError: 'HIGHFLAME_API_KEY'`.
 
-Register the model under a Unity Catalog name, `<catalog>.<schema>.<model>`, in a catalog and
-schema where you can create models. **Catalog** in the workspace sidebar lists them, or run
-`SHOW CATALOGS` in a notebook. The example uses `main`; Databricks Free Edition has no `main`
-catalog, so use `workspace` there.
+Register the model in a catalog you can create models in (`SHOW CATALOGS` lists them). Free
+Edition has no `main` catalog; use `workspace` there.
 
 ```python
 import os
 
+import mlflow
 from databricks import agents
 
-UC_MODEL = "main.default.my_agent"  # on Free Edition: "workspace.default.my_agent"
+UC_MODEL = "main.default.my_agent"  # <catalog>.<schema>.<model>
 
 os.environ["HIGHFLAME_API_KEY"] = dbutils.secrets.get("highflame", "my-agent")
 
