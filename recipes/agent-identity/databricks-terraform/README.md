@@ -94,7 +94,7 @@ The principals are in the workspace `users` group, so they also get whatever tha
   firehog#814); the policy's `audiences` changes to it. Do not apply the data principals until then.
 - **The issuer row's accepted audience.** ZeroID accepts the workspace id as the audience on
   one row (zeroid#557, not released). Admin and Studio do not have the field yet
-  (highflame-admin#1580, highflame-studio#2030).
+  (highflame-admin#1581, highflame-studio#2030).
 - **Federated providers.** The gateway's Databricks token exchange is firehog#814 (a draft).
 - **Agent sign-in** is `highflame.integrations.databricks` (highflame-sdk#279, in review).
 
