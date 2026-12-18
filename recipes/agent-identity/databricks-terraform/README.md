@@ -22,8 +22,8 @@ One call per workspace (dev, stg, prod) creates what Highflame needs in Databric
   you list. It applies to every team's serverless code in the workspace.
 
 The Highflame side is set in Studio: the discovery connector, which also creates the
-workspace's issuer row (turned off, for an organization owner to turn on), and the
-providers. The `studio_steps` output prints the values to enter. The Highflame Terraform provider
+workspace's issuer row (turned off, for an organization owner to turn on and set first
+contact to discover), and the providers. The `studio_steps` output prints the values to enter. The Highflame Terraform provider
 (`terraform-provider-highflame`) manages policies today, not these.
 
 ## Use

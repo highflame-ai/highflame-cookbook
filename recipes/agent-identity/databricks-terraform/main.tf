@@ -54,10 +54,8 @@ variable "egress_allowed_hosts" {
 
 locals {
   host = trimsuffix(var.workspace_host, "/")
-  # The only audience the data principals accept: ZeroID mints audiences under the
-  # gateway's federated/ namespace only on the gateway's on-behalf exchange (ADR 0062 D9,
-  # zeroid#560), so an agent's own token never carries it. The gateway derives the same
-  # string from the provider's workspace host: lowercased, no scheme, no :443, no trailing dot.
+  # The gateway derives the same string from the provider's workspace host: lowercased,
+  # no scheme, no :443, no trailing dot (zeroid#565, firehog#820).
   workspace_hostname  = trimsuffix(trimsuffix(lower(trimprefix(local.host, "https://")), ":443"), ".")
   federation_audience = "${trimsuffix(var.highflame_gateway, "/")}/v1/ai-gateway/federated/databricks/${local.workspace_hostname}"
 }
@@ -203,6 +201,7 @@ output "studio_steps" {
     2. Trusted issuers (organization owner): after the connector's first sync, the row for
        ${local.host}/oidc is there, turned off (accepted audience ${var.workspace_id}).
        Turn it on: Verify, with a fresh token for any principal of the workspace.
+       Then set first contact to discover.
     3. Each team's project for ${var.environment}, a Databricks provider per serving surface,
        credential mode federated:
          token endpoint  ${local.host}/oidc/v1/token
