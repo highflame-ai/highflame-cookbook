@@ -10,7 +10,7 @@ One call per workspace (dev, stg, prod) creates what Highflame needs in Databric
 - **A data principal per team**, assigned to this workspace only. Its federation policy
   lets a Highflame token become it only when the token names that team's Highflame project
   for this environment (`subject_claim = project_id`) and carries this workspace's audience
-  under the gateway, `https://api.highflame.ai/v1/ai-gateway/federated/databricks/<workspace host>`
+  under the gateway, `https://gateway.highflame.ai/federated/databricks/<workspace host>`
   (the `federation_audience` output), which only the gateway's on-behalf exchange at ZeroID
   mints. The gateway derives the same string from the workspace host, so there is nothing to
   copy. The Highflame gateway exchanges the
