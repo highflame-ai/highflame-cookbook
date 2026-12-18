@@ -306,6 +306,12 @@ A service principal's OAuth token expires after an hour, so it can't be stored i
 Create a personal access token on behalf of the service principal instead, with a lifetime you
 rotate before it ends:
 
+> On a workspace where nobody has created a personal access token yet, `update_permissions` fails
+> with `RESOURCE_DOES_NOT_EXIST: tokens tokens does not exist`, and `create_obo_token` then fails
+> with "does not have permission to use tokens", even with tokens enabled. Create one personal
+> access token as a workspace admin first (User settings → Developer → Access tokens), then delete
+> it. After that, both calls work.
+
 ```python
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service import settings
