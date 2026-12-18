@@ -71,6 +71,7 @@ a real key.
 | [**Multi-turn guardrails**](recipes/deep-context/) | Stop crescendo attacks no single message reveals; gate tool calls on conversation history; attribute every step to agent *and* human | Marimo notebook + Cedar policies | ✅ ready |
 | [**Cost Controls**](recipes/cost-controls/) | A per-project daily and monthly budget in US dollars, across the AI Gateway, custom agents and LiteLLM, with a chargeback report | Three notebooks | ✅ ready |
 | [**AgentCore, configuration only**](recipes/agent-identity/agentcore-config-only/) | An AgentCore agent with no Highflame code, discovered, adopted and governed through configuration | Python scripts | ✅ ready |
+| [**Databricks, Terraform**](recipes/agent-identity/databricks-terraform/) | The Databricks side of Highflame per workspace: a federated data principal per team, the discovery principal, egress | Terraform module | 🚧 not yet run on a real account |
 | [**User delegation**](recipes/self-managed/user-delegation/) | An agent acts for a person signed in with Okta, with an ID token or an ID-JAG (Cross App Access). Customer-managed deployments only. | Notebook and Python scripts | ✅ ready |
 | OpenAI SDK / LangChain (greenfield) | New projects | — | coming soon |
 | Portkey | Teams on Portkey | — | coming soon |
