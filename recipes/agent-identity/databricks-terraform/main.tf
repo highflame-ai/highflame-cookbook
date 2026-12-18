@@ -42,7 +42,7 @@ variable "highflame_issuer" {
 
 variable "highflame_gateway" {
   type        = string
-  default     = "https://api.highflame.ai"
+  default     = "https://gateway.highflame.ai"
   description = "The Highflame gateway's base URL. The data principals accept only this workspace's audience under it (see the federation_audience output)."
 }
 
@@ -57,7 +57,7 @@ locals {
   # The gateway derives the same string from the provider's workspace host: lowercased,
   # no scheme, no :443, no trailing dot (zeroid#565, firehog#820).
   workspace_hostname  = trimsuffix(trimsuffix(lower(trimprefix(local.host, "https://")), ":443"), ".")
-  federation_audience = "${trimsuffix(var.highflame_gateway, "/")}/v1/ai-gateway/federated/databricks/${local.workspace_hostname}"
+  federation_audience = "${trimsuffix(var.highflame_gateway, "/")}/federated/databricks/${local.workspace_hostname}"
 }
 
 # --- Data principals: one per team, the only Databricks identity its agents act through ---
