@@ -9,8 +9,11 @@ One call per workspace (dev, stg, prod) creates what Highflame needs in Databric
 
 - **A data principal per team**, assigned to this workspace only. Its federation policy
   lets a Highflame token become it only when the token names that team's Highflame project
-  for this environment (`subject_claim = project_id`) and carries `federation_audience`, which
-  only the gateway's on-behalf exchange at ZeroID mints. The Highflame gateway exchanges the
+  for this environment (`subject_claim = project_id`) and carries this workspace's audience
+  under the gateway, `https://api.highflame.ai/v1/ai-gateway/federated/databricks/<workspace host>`
+  (the `federation_audience` output), which only the gateway's on-behalf exchange at ZeroID
+  mints. The gateway derives the same string from the workspace host, so there is nothing to
+  copy. The Highflame gateway exchanges the
   agent's token for it when the agent calls a model, Genie or a Unity Catalog function, and
   never hands the Databricks token to the agent.
 - **A discovery principal**, read-only: `workspace-access`, `databricks-sql-access`, and
@@ -18,8 +21,9 @@ One call per workspace (dev, stg, prod) creates what Highflame needs in Databric
 - **Optionally, a serverless egress policy** that lets the workspace reach only the hosts
   you list. It applies to every team's serverless code in the workspace.
 
-The Highflame side (issuer row, discovery connector, providers) is set in Studio. The
-`studio_steps` output prints the values to enter. The Highflame Terraform provider
+The Highflame side is set in Studio: the discovery connector, which also creates the
+workspace's issuer row (turned off, for an organization owner to turn on), and the
+providers. The `studio_steps` output prints the values to enter. The Highflame Terraform provider
 (`terraform-provider-highflame`) manages policies today, not these.
 
 ## Use
@@ -91,16 +95,16 @@ The principals are in the workspace `users` group, so they also get whatever tha
 
 ## What is not ready
 
-- **Turning the issuer row on.** Studio enables a workload issuer, and lets it register agents
-  on first contact, only after it answers a token challenge for an audience Highflame picks.
-  A Databricks token's audience is always the workspace id, so it cannot answer. The fix is a
-  proof with a fresh workspace token (zeroid#559, highflame-admin#1581, highflame-studio#2030).
-- **The gateway's exchange.** The policy accepts only `federation_audience`, which ZeroID will
-  mint only on the gateway's on-behalf exchange (zeroid#560, firehog#814). Until both ship nothing
-  can become a data principal, so applying the module early is safe but the principals do nothing.
-- **The issuer row's accepted audience.** ZeroID accepts the workspace id as the audience on
-  one row (zeroid#557, not released). Admin and Studio do not have the field yet
-  (highflame-admin#1581, highflame-studio#2030).
+- **The issuer row.** ZeroID accepts the workspace id as the audience on one row (zeroid#557,
+  not released). The connector creates the row (highflame-discovery#151, highflame-admin#1584),
+  and an owner turns it on with a fresh workspace token (highflame-admin#1583,
+  highflame-studio#2035). All in review. Until then, add the row by hand in Trusted issuers:
+  workload, issuer `<host>/oidc`, accepted audience the workspace id, max token age 3600,
+  first contact discover.
+- **The gateway's exchange.** The policy accepts only the workspace's audience under
+  `federated/`, which ZeroID mints only on the gateway's on-behalf exchange (zeroid#565,
+  highflame-authn#428, firehog#820). Until they ship nothing can become a data principal, so
+  applying the module early is safe but the principals do nothing.
 - **Federated providers.** The gateway's Databricks token exchange is firehog#814 (a draft).
 - **Agent sign-in** is `highflame.integrations.databricks` (highflame-sdk#279, in review).
 

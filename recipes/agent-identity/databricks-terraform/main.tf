@@ -40,10 +40,10 @@ variable "highflame_issuer" {
   description = "Highflame's token issuer (ZeroID). Databricks reads its /.well-known/openid-configuration when the policy is created."
 }
 
-variable "federation_audience" {
+variable "highflame_gateway" {
   type        = string
-  default     = "https://api.highflame.ai/v1/ai-gateway/databricks"
-  description = "The only audience the data principals accept: a resource ZeroID mints only on the gateway's on-behalf exchange (ADR 0062 D9, zeroid#560). An agent's own token never carries it."
+  default     = "https://api.highflame.ai"
+  description = "The Highflame gateway's base URL. The data principals accept only this workspace's audience under it (see the federation_audience output)."
 }
 
 variable "egress_allowed_hosts" {
@@ -54,6 +54,12 @@ variable "egress_allowed_hosts" {
 
 locals {
   host = trimsuffix(var.workspace_host, "/")
+  # The only audience the data principals accept: ZeroID mints audiences under the
+  # gateway's federated/ namespace only on the gateway's on-behalf exchange (ADR 0062 D9,
+  # zeroid#560), so an agent's own token never carries it. The gateway derives the same
+  # string from the provider's workspace host: lowercased, no scheme, no :443, no trailing dot.
+  workspace_hostname  = trimsuffix(trimsuffix(lower(trimprefix(local.host, "https://")), ":443"), ".")
+  federation_audience = "${trimsuffix(var.highflame_gateway, "/")}/v1/ai-gateway/federated/databricks/${local.workspace_hostname}"
 }
 
 # --- Data principals: one per team, the only Databricks identity its agents act through ---
@@ -82,7 +88,7 @@ resource "databricks_service_principal_federation_policy" "data" {
   policy_id            = "highflame"
   oidc_policy = {
     issuer        = var.highflame_issuer
-    audiences     = [var.federation_audience]
+    audiences     = [local.federation_audience]
     subject_claim = "project_id"
     subject       = each.value
   }
@@ -180,21 +186,23 @@ output "discovery_principal" {
   value       = databricks_service_principal.discovery.application_id
 }
 
+output "federation_audience" {
+  description = "The audience this workspace's data principals accept; the gateway requests it for this workspace."
+  value       = local.federation_audience
+}
+
 output "studio_steps" {
   description = "What to set in Highflame Studio for this workspace."
   value       = <<-EOT
     Workspace ${var.environment} (${local.host}):
 
-    1. Trusted issuers (organization owner), once per workspace:
-         kind               workload
-         issuer             ${local.host}/oidc
-         accepted audience  ${var.workspace_id}
-         max token age      3600 seconds
-         first contact      discover
-    2. Discovery, Databricks connector:
+    1. Discovery, Databricks connector:
          host       ${local.host}
          client id  ${databricks_service_principal.discovery.application_id}
          secret     an OAuth secret you create for that principal in the account console
+    2. Trusted issuers (organization owner): after the connector's first sync, the row for
+       ${local.host}/oidc is there, turned off (accepted audience ${var.workspace_id}).
+       Turn it on: Verify, with a fresh token for any principal of the workspace.
     3. Each team's project for ${var.environment}, a Databricks provider per serving surface,
        credential mode federated:
          token endpoint  ${local.host}/oidc/v1/token
