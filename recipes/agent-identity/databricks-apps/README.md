@@ -59,6 +59,8 @@ The module's `studio_steps` output prints the values for the next step.
 
    Agents then call its models as `databricks/<model>`, for example
    `databricks/system.ai.gpt-oss-120b`.
+   A keyless App sends no provider key, so it can use only providers that Highflame signs in to
+   for it, such as this one. Models on Amazon Bedrock are not available to keyless Apps yet.
 4. **Register the MCP servers** the agents may use under **MCP Gateway** in the project. Agents
    refer to them by name. For Genie and Unity Catalog functions, see
    [Databricks managed MCP servers](../../ai-gateway/databricks.md#databricks-managed-mcp-servers).
