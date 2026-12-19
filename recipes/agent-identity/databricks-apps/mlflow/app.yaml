@@ -1,0 +1,8 @@
+command: ["python", "start_server.py"]
+env:
+  # The model, as the Highflame AI gateway names it: <provider>/<model>.
+  - name: HIGHFLAME_MODEL
+    value: "databricks/system.ai.gpt-oss-120b"
+  # MCP servers by their names in Highflame Studio, comma-separated. Empty: no tools.
+  - name: HIGHFLAME_MCP_SERVERS
+    value: ""

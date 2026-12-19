@@ -1,5 +1,5 @@
-# Highflame's Databricks side of one workspace (ADR 0062): a data principal per team,
-# which only that team's Highflame tokens can become, and a read-only discovery principal.
+# What Highflame needs in one Databricks workspace: a service principal per team, which only
+# that team's Highflame tokens can act as, and a read-only discovery principal.
 # Call it once per workspace (dev, stg, prod). The Highflame side is set in Studio:
 # see the studio_steps output.
 
@@ -37,13 +37,13 @@ variable "teams" {
 variable "highflame_issuer" {
   type        = string
   default     = "https://auth.highflame.ai"
-  description = "Highflame's token issuer (ZeroID). Databricks reads its /.well-known/openid-configuration when the policy is created."
+  description = "Highflame's token issuer. Databricks reads its /.well-known/openid-configuration when the policy is created."
 }
 
 variable "highflame_gateway" {
   type        = string
   default     = "https://gateway.highflame.ai"
-  description = "The Highflame gateway's base URL. The data principals accept only this workspace's audience under it (see the federation_audience output)."
+  description = "The Highflame gateway's base URL. The team principals accept only this workspace's audience under it (see the federation_audience output)."
 }
 
 variable "egress_allowed_hosts" {
@@ -55,12 +55,12 @@ variable "egress_allowed_hosts" {
 locals {
   host = trimsuffix(var.workspace_host, "/")
   # The gateway derives the same string from the provider's workspace host: lowercased,
-  # no scheme, no :443, no trailing dot (zeroid#565, firehog#820).
+  # no scheme, no :443, no trailing dot.
   workspace_hostname  = trimsuffix(trimsuffix(lower(trimprefix(local.host, "https://")), ":443"), ".")
   federation_audience = "${trimsuffix(var.highflame_gateway, "/")}/federated/databricks/${local.workspace_hostname}"
 }
 
-# --- Data principals: one per team, the only Databricks identity its agents act through ---
+# --- Team principals: one per team, the only Databricks identity its agents act through ---
 
 resource "databricks_service_principal" "data" {
   provider     = databricks.account
@@ -175,7 +175,7 @@ resource "databricks_workspace_network_option" "egress" {
 # --- Outputs ---
 
 output "data_principals" {
-  description = "Team => its data principal's application id. Grant it what the team's agents may touch in this workspace."
+  description = "Team => its service principal's application id. Grant it what the team's agents may touch in this workspace."
   value       = { for t, sp in databricks_service_principal.data : t => sp.application_id }
 }
 
@@ -185,7 +185,7 @@ output "discovery_principal" {
 }
 
 output "federation_audience" {
-  description = "The audience this workspace's data principals accept; the gateway requests it for this workspace."
+  description = "The audience this workspace's team principals accept; the gateway requests it for this workspace."
   value       = local.federation_audience
 }
 
@@ -201,9 +201,9 @@ output "studio_steps" {
     2. Trusted issuers (organization owner): after the connector's first sync, the row for
        ${local.host}/oidc is there, turned off (accepted audience ${var.workspace_id}).
        Turn it on: Verify, with a fresh token for any principal of the workspace.
-       Then set first contact to discover.
-    3. Each team's project for ${var.environment}, a Databricks provider per serving surface,
-       credential mode federated:
+       Then set First contact to Discover.
+    3. Each team's project for ${var.environment}: a keyless Databricks provider (ask Highflame
+       to add it), one per base URL your agents call, with:
          token endpoint  ${local.host}/oidc/v1/token
     %{for t, sp in databricks_service_principal.data~}
      ${t}: client id ${sp.application_id}
