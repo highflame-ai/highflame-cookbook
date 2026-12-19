@@ -2,8 +2,7 @@
 
 This page adapts Databricks' LangGraph Agent Bricks template so the agent signs in to Highflame
 with its own App identity, calls its model through the Highflame AI gateway and its tools
-through the Highflame MCP gateway, and runs Highflame guardrails on every step. Do the workspace
-setup in the [overview](../README.md) first.
+through the Highflame MCP gateway, and runs Highflame guardrails on every step.
 
 ## Requirements
 

@@ -30,43 +30,19 @@ To check an agent's prompts and tool calls inside its own code as well, see
 
 # Databricks Apps (keyless)
 
-A Databricks App already has an identity: the service principal Databricks creates for it, whose
-OAuth credentials Databricks injects as `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` and
-`DATABRICKS_CLIENT_SECRET`. The Highflame SDK signs in with that identity. The gateway then
-calls Databricks as your team's service principal, so the App holds no Highflame key and needs no
-Databricks access to the models it calls.
-
-**Requirements**
-
-- `highflame>=1.2.0` in the App's dependencies, plus `langchain-openai` for `chat_model` or
-  `databricks-langchain` and `mcp<2` for `mcp_server`.
-- The workspace connected to Highflame, with a service principal per team. The
-  [Terraform module](../agent-identity/databricks-terraform/) creates the Databricks side.
-- A keyless Databricks provider in your team's Highflame project. Ask Highflame to add it to your
-  project. Your code calls its models as `databricks/<model>`.
-
-**Call a model and an MCP server**
+A Databricks App signs in to Highflame with its own service principal, and the gateway calls
+Databricks as your team's service principal, so the App holds no Highflame key and needs no access
+to the models it calls. With `highflame>=1.2.0`:
 
 ```python
 from highflame.integrations.databricks import chat_model, mcp_server
 
-llm = chat_model("databricks/system.ai.gpt-oss-120b")   # through the AI gateway
-print(llm.invoke("Reply with the single word: hello").content)
-
-servers = [mcp_server("deepwiki")]   # an MCP server registered in your project, by name
+llm = chat_model("databricks/system.ai.gpt-oss-120b")   # a LangChain ChatOpenAI, through the AI gateway
+servers = [mcp_server("deepwiki")]                      # an MCP server registered in your project
 ```
 
-`chat_model` returns a LangChain `ChatOpenAI`, and `mcp_server` returns a `databricks_langchain`
-`MCPServer`. For any other HTTP client, such as OpenAI's, pass
-`default_signin().auth()` as the `httpx` auth.
-
-**Approve the App.** The App's first sign-in registers it for approval, and until then the SDK
-raises `AgentNotAdoptedError` ("waiting for approval"). In Highflame Studio, open
-**Registry → Unmanaged**, approve the App into your team's project (Studio's **Adopt** action), and
-activate it. The SDK tries again a minute later. See
-[Approve the agent](../agent-identity/databricks-apps/README.md#step-4-approve-the-agent).
-
-For the full walkthrough, including the Agent Bricks template edits and a complete MLflow App, see
+For any other HTTP client, such as OpenAI's, pass `default_signin().auth()` as the `httpx` auth.
+Workspace setup, the keyless provider, approving the App and complete examples are in
 [Govern Databricks Apps agents without API keys](../agent-identity/databricks-apps/README.md).
 
 ---

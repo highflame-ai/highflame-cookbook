@@ -36,87 +36,38 @@ To route the agent's model calls and MCP tool calls through the Highflame AI gat
 # 1. Agent Bricks and Databricks Apps
 
 An Agent Bricks agent deploys as a Databricks App, and every App runs as its own service
-principal. Databricks injects that principal's credentials (`DATABRICKS_HOST`,
-`DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET`), and the SDK uses them to sign in to Highflame.
-There is no Highflame API key to store and nothing to add to `app.yaml`.
+principal. The SDK signs in to Highflame with that principal's credentials, which Databricks
+injects, so there is no Highflame API key to store.
 
-The complete walkthrough, with every edit to the Agent Bricks LangGraph template and a second
-example for an MLflow agent on Apps, is in
-[Govern Databricks Apps agents without API keys](../agent-identity/databricks-apps/README.md).
-The steps below are the guardrails part of it.
-
-## Step 1: Add the SDK
-
-Add `"highflame>=1.2.0"` to `dependencies` in the template's `pyproject.toml`.
-
-## Step 2: Add the middleware
-
-In `agent/agent.py`, append the middleware to the list the template passes to `create_agent`.
-`highflame_client()` returns a client that is signed in as the App:
+Add `"highflame>=1.2.0"` to the template's dependencies, then add the middleware in
+`agent/agent.py`. Build it once per process: the template rebuilds the graph on every turn.
 
 ```python
+from functools import lru_cache
+
 from highflame.integrations.databricks import highflame_client
 from highflame.integrations.langgraph import HighflameMiddleware
+
+
+@lru_cache(maxsize=1)
+def _guardrails() -> HighflameMiddleware:
+    return HighflameMiddleware(highflame_client(), mode="enforce")
 ```
+
+In `create_agent_graph`, after `middleware` is built:
 
 ```python
-    middleware = (
-        [HumanInTheLoopMiddleware(interrupt_on=REQUIRE_APPROVAL)] if REQUIRE_APPROVAL else []
-    )
     # Last in the list is the innermost, so each check sees the model call as it is sent.
-    middleware.append(HighflameMiddleware(highflame_client(), mode="enforce"))
+    middleware.append(_guardrails())
 ```
 
-Sessions need no extra work. Agent Bricks requires a `session_id` on every invocation and uses it
+Sessions need no extra work: Agent Bricks requires a `session_id` on every invocation and uses it
 as the LangGraph `thread_id`, and the middleware reads the session from there.
 
-## Step 3: Return a block as a normal reply
-
-When the guardrails block a step, the middleware raises `BlockedError`. A new App that has not yet
-been approved in Highflame Studio raises `AgentNotAdoptedError`. Left alone, either one fails the
-invocation with HTTP 500. Catch them in `runtime/adapter.py` so the caller gets a normal reply:
-
-```python
-import logging
-
-from highflame import AuthenticationError, BlockedError
-from highflame.integrations.databricks import AgentNotAdoptedError
-
-logger = logging.getLogger(__name__)
-
-
-async def invoke(value: Any, context: InvocationContext) -> dict:
-    payload = _payload(value)
-    try:
-        return await _invoke_agent(_agent_input(payload), payload, context)
-    except BlockedError as e:
-        return await _reply(context, f"Blocked by Highflame (request {e.response.request_id}).",
-                            f"blocked {e.response.request_id}: {e.response.policy_reason}")
-    except AgentNotAdoptedError as e:  # before AuthenticationError: it is a subclass
-        return await _reply(context, "This agent is waiting for approval in Highflame.", str(e))
-    except AuthenticationError as e:  # for example, the agent was deactivated in Studio
-        return await _reply(context, "Highflame refused this agent's sign-in.", str(e))
-
-
-async def _reply(context: InvocationContext, text: str, log: str) -> dict:
-    """Answer with a normal assistant message. The detail stays in the App's logs:
-    a reply that named the rule would help someone probe for gaps."""
-    logger.warning("Highflame: %s", log)
-    message = {"type": "ai", "content": text, "id": f"highflame-{context.invocation_id}"}
-    await context.emit({"type": "message", "message": message})  # for streaming callers
-    return {"output": [message], "status": "completed"}
-```
-
-A blocked invocation now completes with HTTP 200, and a streaming caller receives the reply as a
-`message` event followed by `run.completed`.
-
-## Step 4: Deploy and approve the App
-
-1. Deploy as usual: `agentbricks deploy`.
-2. Send the agent a message. Its first sign-in registers it with Highflame for approval, and it
-   answers *This agent is waiting for approval in Highflame.*
-3. In Highflame Studio, open **Registry → Unmanaged** and approve the App: adopt it into your
-   team's project, then activate it. The SDK tries again a minute later, and the agent answers normally from then on.
+When a guardrail blocks a step, the middleware raises `BlockedError`. To answer with a normal
+reply instead of a failed invocation, and to approve and deploy the App, follow
+[Build an Agent Bricks agent](../agent-identity/databricks-apps/agent-bricks/README.md), which
+also routes the agent's model and tool calls through Highflame.
 
 ---
 
@@ -151,6 +102,7 @@ import uuid
 from functools import lru_cache
 
 import mlflow
+from highflame import Highflame
 from mlflow.pyfunc import ResponsesAgent
 from mlflow.types.responses import ResponsesAgentRequest, ResponsesAgentResponse
 
@@ -158,8 +110,6 @@ from mlflow.types.responses import ResponsesAgentRequest, ResponsesAgentResponse
 @lru_cache(maxsize=1)
 def guardrails_client():
     """One Highflame client for the process, signed in with the agent's key."""
-    from highflame import Highflame
-
     # Highflame's hosted service unless HIGHFLAME_BASE_URL and HIGHFLAME_TOKEN_URL are set.
     # Set both for another deployment: the token URL is not derived from the base URL.
     return Highflame(
@@ -326,11 +276,10 @@ print(r.json())
 # 5. Turn an agent off
 
 In Highflame Studio, open the agent in **Registry** and click **Deactivate**. Highflame refuses its
-calls immediately, and an App cannot sign in again until you activate it. For an agent that uses
-an API key, deactivating revokes the key: when you activate the agent again, store its new key in
-the secret and redeploy. Nothing changes in
-Databricks: to stop the agent from calling Databricks directly too, stop the App or serving
-endpoint, or remove its grants.
+calls immediately. For an App, see
+[Turn an agent off](../agent-identity/databricks-apps/README.md#turn-an-agent-off). For an agent
+that uses an API key, deactivating revokes the key: when you activate the agent again, store its
+new key in the secret and redeploy.
 
 ---
 

@@ -19,9 +19,6 @@ Databricks App (runs as its own service principal)
 Each App becomes its own agent in Highflame Studio. You approve it into a team's project, its
 policies apply to every call it makes, and you can turn it off from Studio at any time.
 
-You'll build one of two agents: an [Agent Bricks agent](agent-bricks/) from Databricks'
-LangGraph template, or an [MLflow agent](mlflow/) served by MLflow's agent server.
-
 ## Requirements
 
 - A Databricks workspace with Databricks Apps, and the

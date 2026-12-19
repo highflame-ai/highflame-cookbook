@@ -1,17 +1,15 @@
 # Build an MLflow agent on Databricks Apps that signs in to Highflame
 
-Do the workspace setup in the [overview](../README.md) first.
-
 This folder is a complete App: an MLflow `ResponsesAgent` served by MLflow's agent
 server on `POST /invocations` and `POST /responses`. It calls its model through the AI gateway
-with the OpenAI client, and its tools through the MCP gateway with the MCP client.
+with the OpenAI client, and its tools through the MCP gateway with the MCP client, with no agent
+framework in between. For a LangGraph agent, see [Build an Agent Bricks agent](../agent-bricks/).
 
 | File | What it does |
 | --- | --- |
 | [`agent.py`](agent.py) | Signs in, runs the tool-calling loop, and turns a refusal into a normal reply |
 | [`start_server.py`](start_server.py) | Serves the agent with MLflow's `AgentServer` |
 | [`app.yaml`](app.yaml) | The model (`HIGHFLAME_MODEL`) and MCP servers (`HIGHFLAME_MCP_SERVERS`) |
-| [`requirements.txt`](requirements.txt) | `highflame`, `mlflow`, `openai`, `mcp` |
 
 ## Requirements
 
