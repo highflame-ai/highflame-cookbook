@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 import uuid
 from contextlib import AsyncExitStack
 
@@ -48,24 +49,43 @@ _model = AsyncOpenAI(
 )
 
 
-async def _answer(request: ResponsesAgentRequest) -> str:
-    # ponytail: one MCP session per server per request; cache tool schemas per process if the
-    # connection time shows in your latency.
-    async with AsyncExitStack() as stack:
-        sessions, tools = {}, []
-        for name in MCP_SERVERS:
-            read, write, _ = await stack.enter_async_context(
-                streamablehttp_client(f"{GATEWAY}/mcp/{name}", auth=_auth)
-            )
-            session = await stack.enter_async_context(ClientSession(read, write))
-            await session.initialize()
-            for tool in (await session.list_tools()).tools:
-                sessions[tool.name] = session
-                tools.append({"type": "function", "function": {
-                    "name": tool.name, "description": tool.description or "",
-                    "parameters": tool.inputSchema}})
+_TOOLS_TTL = 300  # seconds before the tool list is fetched again
+_tools: dict[str, tuple[str, dict]] = {}  # tool name -> (MCP server, OpenAI tool schema)
+_tools_at = 0.0
 
-        messages = to_chat_completions_input(request.input)
+
+async def _mcp(stack: AsyncExitStack, server: str) -> ClientSession:
+    """An initialized session with one MCP server, through the Highflame MCP gateway."""
+    read, write, _ = await stack.enter_async_context(
+        streamablehttp_client(f"{GATEWAY}/mcp/{server}", auth=_auth))
+    session = await stack.enter_async_context(ClientSession(read, write))
+    await session.initialize()
+    return session
+
+
+async def _tool_index() -> dict[str, tuple[str, dict]]:
+    """Every MCP server's tools, listed once and then reused for _TOOLS_TTL seconds."""
+    global _tools, _tools_at
+    if MCP_SERVERS and time.monotonic() - _tools_at > _TOOLS_TTL:
+        index = {}
+        async with AsyncExitStack() as stack:
+            for server in MCP_SERVERS:
+                for tool in (await (await _mcp(stack, server)).list_tools()).tools:
+                    index[tool.name] = (server, {"type": "function", "function": {
+                        "name": tool.name, "description": tool.description or "",
+                        "parameters": tool.inputSchema}})
+        _tools, _tools_at = index, time.monotonic()
+    return _tools
+
+
+async def _answer(request: ResponsesAgentRequest) -> str:
+    index = await _tool_index()
+    tools = [schema for _, schema in index.values()]
+    messages = to_chat_completions_input(request.input)
+    # A server is connected only when the model first calls one of its tools, then kept for the
+    # rest of this request.
+    async with AsyncExitStack() as stack:
+        sessions: dict[str, ClientSession] = {}
         for _ in range(MAX_STEPS):
             response = await _model.chat.completions.create(
                 model=MODEL, messages=messages, tools=tools or NOT_GIVEN)
@@ -73,9 +93,11 @@ async def _answer(request: ResponsesAgentRequest) -> str:
             if not message.tool_calls:
                 return message.content or ""
             messages.append(message.model_dump(exclude_none=True))
+            for server in {index[c.function.name][0] for c in message.tool_calls} - sessions.keys():
+                sessions[server] = await _mcp(stack, server)
             # The MCP gateway checks each call and its result; a refusal comes back as an error.
             results = await asyncio.gather(*(
-                sessions[call.function.name].call_tool(
+                sessions[index[call.function.name][0]].call_tool(
                     call.function.name, json.loads(call.function.arguments or "{}"))
                 for call in message.tool_calls))
             for call, result in zip(message.tool_calls, results):
