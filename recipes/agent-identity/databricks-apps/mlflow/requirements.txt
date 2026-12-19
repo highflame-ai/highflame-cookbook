@@ -1,0 +1,4 @@
+highflame>=1.2.0
+mlflow>=3.6
+openai>=1.40
+mcp>=2

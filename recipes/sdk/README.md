@@ -25,7 +25,7 @@ marimo run 01_quickstart.py   # or open any notebook below
 
 | Guide | What it covers |
 |---|---|
-| [`databricks-agents.md`](databricks-agents.md) | Shield in Databricks agents: Agent Bricks (Agent Runtime) and Model Serving, with the LangGraph middleware |
+| [`databricks-agents.md`](databricks-agents.md) | Guardrails in Databricks agents: Agent Bricks and Model Serving, with the LangGraph middleware |
 
 ---
 

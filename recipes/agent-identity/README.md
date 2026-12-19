@@ -151,6 +151,10 @@ inside your own network, which is what makes the recipe work with no internet ac
 - *Optional:* an S3 bucket for `SESSION_BUCKET`, to persist the multi-agent conversation
   under the same id Highflame uses for its decisions.
 
+## On Databricks Apps, with no API keys
+
+[`databricks-apps/`](databricks-apps/) puts Agent Bricks and MLflow agents running as Databricks Apps under Highflame. Each App signs in with the service principal Databricks gives it, calls its model through the AI gateway and its tools through the MCP gateway, and is approved, governed and turned off per agent in Highflame Studio. [`databricks-terraform/`](databricks-terraform/) prepares the workspace.
+
 ## On Amazon Bedrock AgentCore, with no Highflame code
 
 [`agentcore-config-only/`](agentcore-config-only/) deploys an ordinary Strands agent to AgentCore and governs it through configuration alone: AgentCore Identity gets the agent's Highflame token with the runtime's own AWS role, and the agent imports nothing from Highflame. It shows discovery and adoption, first contact, a guardrail block, a tool-policy block and Observatory attribution, with a smoke test.

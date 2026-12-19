@@ -1,33 +1,32 @@
-# Databricks: the Databricks side of Highflame, as a Terraform module
+# Prepare a Databricks workspace for Highflame with Terraform
 
-> **Applied once to a Databricks trial account (2026-12-16).** The principals, workspace
-> assignments and entitlements were created; the `system` grants need a metastore admin (below).
-> Phase 2 pieces it points at are not released yet (see [What is not ready](#what-is-not-ready)).
+This module creates what Highflame needs in a Databricks workspace. Apply it once per workspace,
+for example once each for dev, staging and production.
 
-One call per workspace (dev, stg, prod) creates what Highflame needs in Databricks
-([ADR 0062](https://github.com/highflame-ai/highflame-architecture/blob/main/adrs/0062-databricks-integration.md)):
+- **A service principal per team.** When a team's agent calls a model through Highflame,
+  Highflame calls Databricks as this principal. Use it for the team's Genie and Unity Catalog
+  function MCP servers too, with a token issued on its behalf (see
+  [Databricks managed MCP servers](../../ai-gateway/databricks.md#databricks-managed-mcp-servers)).
+  Its federation policy accepts only a Highflame token issued for that team's project in this
+  environment, and only for this workspace, so a dev agent can never act as a production principal. No secret is
+  created for it.
+- **A read-only discovery principal**, so Highflame can list the workspace's Apps and Model
+  Serving agents: `workspace-access`, `databricks-sql-access`, and `SELECT` on
+  `system.serving.served_entities`.
+- **Optionally, an egress limit** for serverless code in the workspace, to the hosts you list.
 
-- **A data principal per team**, assigned to this workspace only. Its federation policy
-  lets a Highflame token become it only when the token names that team's Highflame project
-  for this environment (`subject_claim = project_id`) and carries this workspace's audience
-  under the gateway, `https://gateway.highflame.ai/federated/databricks/<workspace host>`
-  (the `federation_audience` output), which only the gateway's on-behalf exchange at ZeroID
-  mints. The gateway derives the same string from the workspace host, so there is nothing to
-  copy. The Highflame gateway exchanges the
-  agent's token for it when the agent calls a model, Genie or a Unity Catalog function, and
-  never hands the Databricks token to the agent.
-- **A discovery principal**, read-only: `workspace-access`, `databricks-sql-access`, and
-  `SELECT` on `system.serving.served_entities`.
-- **Optionally, a serverless egress policy** that lets the workspace reach only the hosts
-  you list. It applies to every team's serverless code in the workspace.
+The module's `studio_steps` output prints what to enter in Highflame Studio afterwards.
 
-The Highflame side is set in Studio: the discovery connector, which also creates the
-workspace's issuer row (turned off, for an organization owner to turn on and set first
-contact to discover), and the providers. The `studio_steps` output prints the values to
-enter. The Highflame Terraform provider (`terraform-provider-highflame`) manages policies
-today, not these.
+## Requirements
 
-## Use
+- Terraform 1.5 or later and the Databricks Terraform provider 1.104.0 or later.
+- A Databricks **account admin**, for the principals, workspace assignments, federation policies
+  and network policy.
+- A **metastore admin**, for the grants on the `system` catalog. A workspace admin can't make
+  them.
+- A Highflame project per team and environment, and its project id from Highflame Studio.
+
+## Use the module
 
 ```hcl
 terraform {
@@ -58,56 +57,59 @@ module "highflame_dev" {
   workspace_id   = 1234567890123456
   workspace_host = "https://<dev-workspace>.cloud.databricks.com"
   teams = {
-    oncology = "<id of the oncology-dev project in Highflame>"
-    chem     = "<id of the chem-dev project>"
+    support   = "<id of the support-dev project in Highflame>"
+    analytics = "<id of the analytics-dev project>"
   }
-  # egress_allowed_hosts = ["<your Highflame gateway host>", ...]
+  # egress_allowed_hosts = ["gateway.highflame.ai", ...]
 }
 
 output "highflame_dev" { value = module.highflame_dev.studio_steps }
 ```
 
-Repeat the module block for stg and prod with their own workspace provider and project ids.
-A team has a Highflame project per environment, so a dev agent's token never becomes a prod
-principal.
+Add a module block for each other environment, with its own workspace provider and project ids.
 
-Who runs it: an account admin (principals, assignments, federation and network policies)
-and a metastore admin (the `system` grants). A workspace admin is refused the `system` grants
-("User does not have MANAGE on Catalog 'system'").
+## Inputs
 
-`terraform destroy` deactivates the principals rather than deleting them: at account level the
-Databricks provider defaults `disable_as_user_deletion` to true. Delete them in the account
-console if you want them gone.
+| Name | Description |
+| --- | --- |
+| `environment` | A short name for the environment, such as `dev`. Names the principals. |
+| `workspace_id` | The workspace's numeric id. |
+| `workspace_host` | The workspace URL. |
+| `teams` | A map of team name to that team's Highflame project id for this environment. |
+| `highflame_issuer` | Highflame's token issuer. Default `https://auth.highflame.ai`. |
+| `highflame_gateway` | The Highflame AI gateway's base URL. Default `https://gateway.highflame.ai`. |
+| `egress_allowed_hosts` | Optional. When set, serverless code in the whole workspace can reach only these hosts. Include your Highflame gateway host. |
 
-## What you add yourself
+## Outputs
 
-- **The data principals' grants.** Grant each `data_principals` id what that team's agents may
-  use: `CAN_QUERY` on serving endpoints, Genie spaces, warehouses, tables, functions. They
-  differ per team, so the module leaves them to you.
-- **`CAN_USE` on a SQL warehouse** for the `discovery_principal` id, in the warehouse's own
-  `databricks_permissions`. That resource replaces every grant on the warehouse, so this module
-  does not manage it.
-- **An OAuth secret for the discovery principal**, made in the account console and entered in
-  Studio. Keeping it out of Terraform keeps it out of your state.
-- **No grants on Apps' own service principals.** Agents reach Databricks only through Highflame
-  (ADR 0062 D9). A grant on an App's principal, or an App resource, opens a route around it.
+| Name | Description |
+| --- | --- |
+| `data_principals` | Team name to the application id of its service principal. |
+| `discovery_principal` | The discovery principal's application id. |
+| `federation_audience` | The audience the team principals accept for this workspace. |
+| `studio_steps` | The values to enter in Highflame Studio. |
 
-The principals are in the workspace `users` group, so they also get whatever that group holds.
+## After you apply
 
-## What is not ready
+1. **Grant each team's service principal what its agents may use**: `CAN_QUERY` on serving
+   endpoints, and access to Genie spaces, SQL warehouses, tables and functions. These differ per
+   team, so the module leaves them to you.
+2. **Give the discovery principal `CAN_USE` on a SQL warehouse**, in that warehouse's own
+   `databricks_permissions` resource. That resource sets every permission on the warehouse, so
+   the module doesn't manage it.
+3. **Create an OAuth secret for the discovery principal** in the account console, and enter it
+   in Highflame Studio. Keeping it out of Terraform keeps it out of your state.
+4. **Finish in Highflame Studio**, with the values from `studio_steps`, as described in
+   [Govern Databricks Apps agents](../databricks-apps/README.md#step-2-connect-the-workspace-in-highflame-studio).
 
-- **The issuer row.** ZeroID accepts the workspace id as the audience on one row (zeroid#557,
-  not released). The connector creates the row (highflame-discovery#151, highflame-admin#1584),
-  and an owner turns it on with a fresh workspace token (highflame-admin#1583,
-  highflame-studio#2035). All in review. Until then, add the row by hand in Trusted issuers:
-  workload, issuer `<host>/oidc`, accepted audience the workspace id, max token age 3600,
-  first contact discover.
-- **The gateway's exchange.** The policy accepts only the workspace's audience under
-  `federated/`, which ZeroID mints only on the gateway's on-behalf exchange (zeroid#565,
-  highflame-authn#428, firehog#820). Until they ship nothing can become a data principal, so
-  applying the module early is safe but the principals do nothing.
-- **Federated providers.** The gateway's Databricks token exchange is firehog#814 (a draft).
-- **Agent sign-in** is `highflame.integrations.databricks` (highflame-sdk#279, in review).
+Don't grant models or data to the Apps' own service principals. Agents reach Databricks through
+Highflame, as their team's principal; a direct grant to an App opens a path around Highflame.
 
-Until then, run Databricks agents as in [`ai-gateway/databricks.md`](../../ai-gateway/databricks.md)
-and [`sdk/databricks-agents.md`](../../sdk/databricks-agents.md): per-agent keys and BYOK.
+The principals are members of the workspace `users` group, so they also get anything granted
+to that group.
+
+## Remove it
+
+`terraform destroy` deactivates the service principals instead of deleting them, because the
+Databricks provider sets `disable_as_user_deletion` by default at account level. Delete them in
+the account console to remove them completely.
