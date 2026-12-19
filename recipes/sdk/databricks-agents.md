@@ -23,8 +23,6 @@ To route the agent's model calls and MCP tool calls through the Highflame AI gat
 
 - A Databricks workspace where you can deploy an App or a serving endpoint.
 - The Highflame Python SDK, `highflame>=1.2.0`.
-- For Agent Bricks, the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install),
-  signed in to the workspace. `agentbricks deploy` uses it.
 - For Apps: the workspace connected to Highflame once, as described in
   [Govern Databricks Apps agents without API keys](../agent-identity/databricks-apps/README.md).
 - For Model Serving: a Highflame API key for each agent, and permission to create a secret scope.
@@ -191,7 +189,7 @@ info = mlflow.pyfunc.log_model(
     name="agent",
     python_model="agent.py",
     pip_requirements=["mlflow", "databricks-langchain", "langchain>=1.3", "langgraph",
-                      "highflame>=1.2.0", "mcp<2"],
+                      "highflame>=1.2.0", "langchain-mcp-adapters>=0.3.2"],
     registered_model_name=UC_MODEL,
 )
 agents.deploy(
@@ -200,7 +198,8 @@ agents.deploy(
 )
 ```
 
-- Pin `mcp<2`: the current `databricks-langchain` does not import with `mcp` 2.x.
+- `langchain-mcp-adapters>=0.3.2` declares the `mcp` versions that `databricks-langchain` works
+  with, so the install cannot pair it with an `mcp` release it does not support.
 - On Databricks Free Edition, add `scale_to_zero=True` to `agents.deploy`; the workspace requires
   scale to zero.
 
@@ -285,8 +284,4 @@ new key in the secret and redeploy.
 
 # Next steps
 
-- [Govern Databricks Apps agents without API keys](../agent-identity/databricks-apps/README.md):
-  the full keyless setup, including model and MCP calls through the gateway.
-- [Databricks with Highflame AI Gateway](../ai-gateway/databricks.md): govern model and MCP tool
-  calls at the gateway.
 - [Databricks Terraform](../agent-identity/databricks-terraform/): the Databricks side of the setup.

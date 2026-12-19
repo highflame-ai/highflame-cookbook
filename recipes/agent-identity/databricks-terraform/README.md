@@ -3,10 +3,12 @@
 This module creates what Highflame needs in a Databricks workspace. Apply it once per workspace,
 for example once each for dev, staging and production.
 
-- **A service principal per team.** When a team's agent calls a model, Genie or a Unity Catalog
-  function through Highflame, Highflame calls Databricks as this principal. Its federation policy
-  accepts only a Highflame token issued for that team's project in this environment, and only
-  for this workspace, so a dev agent can never act as a production principal. No secret is
+- **A service principal per team.** When a team's agent calls a model through Highflame,
+  Highflame calls Databricks as this principal. Use it for the team's Genie and Unity Catalog
+  function MCP servers too, with a token issued on its behalf (see
+  [Databricks managed MCP servers](../../ai-gateway/databricks.md#databricks-managed-mcp-servers)).
+  Its federation policy accepts only a Highflame token issued for that team's project in this
+  environment, and only for this workspace, so a dev agent can never act as a production principal. No secret is
   created for it.
 - **A read-only discovery principal**, so Highflame can list the workspace's Apps and Model
   Serving agents: `workspace-access`, `databricks-sql-access`, and `SELECT` on

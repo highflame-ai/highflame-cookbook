@@ -60,7 +60,8 @@ The module's `studio_steps` output prints the values for the next step.
    Agents then call its models as `databricks/<model>`, for example
    `databricks/system.ai.gpt-oss-120b`.
 4. **Register the MCP servers** the agents may use under **MCP Gateway** in the project. Agents
-   refer to them by name.
+   refer to them by name. For Genie and Unity Catalog functions, see
+   [Databricks managed MCP servers](../../ai-gateway/databricks.md#databricks-managed-mcp-servers).
 5. **Turn on guardrails.** Under **AI Gateway → Policies** and **Custom Agents → Policies**,
    enable at least prompt-injection and secrets detection, in **Enforce** mode.
 

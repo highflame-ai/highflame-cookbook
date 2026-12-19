@@ -266,7 +266,8 @@ check that it is still selected before you save. If the server page later says i
 identity, change it to **Bearer Token** on the server's **Settings** tab.
 
 Every call through the server runs as the token's owner, so use a **service principal** with only
-the grants agents need. Its OAuth token expires after an hour, so create a personal access token on
+the grants agents need, such as the team's principal from the
+[Terraform module](../agent-identity/databricks-terraform/). Its OAuth token expires after an hour, so create a personal access token on
 its behalf, with a lifetime you rotate before it ends:
 
 ```python

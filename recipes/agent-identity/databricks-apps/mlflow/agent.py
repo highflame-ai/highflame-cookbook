@@ -10,7 +10,6 @@ import asyncio
 import json
 import logging
 import os
-import time
 import uuid
 from contextlib import AsyncExitStack
 
@@ -18,7 +17,7 @@ import httpx
 from highflame import AuthenticationError
 from highflame.integrations.databricks import AgentNotAdoptedError, default_signin
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 from mlflow.genai.agent_server import invoke, stream
 from mlflow.types.responses import (
     ResponsesAgentRequest,
@@ -47,34 +46,40 @@ _model = AsyncOpenAI(
     api_key="unused",
     http_client=httpx.AsyncClient(auth=_auth, timeout=120),
 )
+# One connection pool for every MCP session; the MCP client leaves a client it is given open.
+_mcp_http = httpx.AsyncClient(auth=_auth, timeout=httpx.Timeout(30, read=300))
 
 
-_TOOLS_TTL = 300  # seconds before the tool list is fetched again
-_tools: dict[str, tuple[str, dict]] = {}  # tool name -> (MCP server, OpenAI tool schema)
-_tools_at = 0.0
+# tool name -> (MCP server, OpenAI tool schema), listed on the first request.
+# ponytail: listed once per process; restart the App to pick up new tools.
+_tools: dict[str, tuple[str, dict]] | None = None
+_tools_lock = asyncio.Lock()
 
 
 async def _mcp(stack: AsyncExitStack, server: str) -> ClientSession:
     """An initialized session with one MCP server, through the Highflame MCP gateway."""
-    read, write, _ = await stack.enter_async_context(
-        streamablehttp_client(f"{GATEWAY}/mcp/{server}", auth=_auth))
+    read, write = await stack.enter_async_context(
+        streamable_http_client(f"{GATEWAY}/mcp/{server}", http_client=_mcp_http))
     session = await stack.enter_async_context(ClientSession(read, write))
     await session.initialize()
     return session
 
 
+async def _list_tools(server: str) -> list:
+    async with AsyncExitStack() as stack:  # its own stack: a session must close in its own task
+        return (await (await _mcp(stack, server)).list_tools()).tools
+
+
 async def _tool_index() -> dict[str, tuple[str, dict]]:
-    """Every MCP server's tools, listed once and then reused for _TOOLS_TTL seconds."""
-    global _tools, _tools_at
-    if MCP_SERVERS and time.monotonic() - _tools_at > _TOOLS_TTL:
-        index = {}
-        async with AsyncExitStack() as stack:
-            for server in MCP_SERVERS:
-                for tool in (await (await _mcp(stack, server)).list_tools()).tools:
-                    index[tool.name] = (server, {"type": "function", "function": {
-                        "name": tool.name, "description": tool.description or "",
-                        "parameters": tool.inputSchema}})
-        _tools, _tools_at = index, time.monotonic()
+    """Every MCP server's tools, listed together on the first request and then reused."""
+    global _tools
+    async with _tools_lock:  # concurrent first requests wait for one listing
+        if _tools is None:
+            listed = await asyncio.gather(*map(_list_tools, MCP_SERVERS))
+            _tools = {tool.name: (server, {"type": "function", "function": {
+                          "name": tool.name, "description": tool.description or "",
+                          "parameters": tool.input_schema}})
+                      for server, tools in zip(MCP_SERVERS, listed) for tool in tools}
     return _tools
 
 
@@ -93,17 +98,18 @@ async def _answer(request: ResponsesAgentRequest) -> str:
             if not message.tool_calls:
                 return message.content or ""
             messages.append(message.model_dump(exclude_none=True))
-            for server in {index[c.function.name][0] for c in message.tool_calls} - sessions.keys():
+            servers = [index[call.function.name][0] for call in message.tool_calls]
+            for server in set(servers) - sessions.keys():
                 sessions[server] = await _mcp(stack, server)
             # The MCP gateway checks each call and its result; a refusal comes back as an error.
             results = await asyncio.gather(*(
-                sessions[index[call.function.name][0]].call_tool(
+                sessions[server].call_tool(
                     call.function.name, json.loads(call.function.arguments or "{}"))
-                for call in message.tool_calls))
+                for server, call in zip(servers, message.tool_calls)))
             for call, result in zip(message.tool_calls, results):
                 text = "".join(getattr(c, "text", "") for c in result.content)
                 messages.append({"role": "tool", "tool_call_id": call.id,
-                                 "content": ("Error: " if result.isError else "") + text})
+                                 "content": ("Error: " if result.is_error else "") + text})
         return "I could not finish within the step limit."
 
 
