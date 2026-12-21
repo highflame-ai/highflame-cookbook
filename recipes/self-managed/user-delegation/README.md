@@ -111,7 +111,7 @@ sequenceDiagram
 
 Do these steps once, in Highflame Studio.
 
-1. **Trust your Okta org.** The organization owner does this step. Go to Studio →
+1. **Trust your Okta org.** An organization admin does this step (the organization owner, on Admin images that predate ADR 0044 release 6's role migration). Go to Studio →
    Registry → Integrations → Identity Providers → **Admit agents** → **Add issuer**.
    - Identity provider: **Okta**. Okta org URL: `https://acme.okta.com`. Kind:
      **Person**.
@@ -120,7 +120,7 @@ Do these steps once, in Highflame Studio.
      the email without it. With this setting on, Highflame links the person by that email
      the first time, on one of your claimed domains. A token that says the email is
      unverified is still refused.
-2. **Verify the issuer.** The organization owner does this step. On the issuer, choose
+2. **Verify the issuer.** An organization admin does this step (the organization owner, on Admin images that predate ADR 0044 release 6's role migration). On the issuer, choose
    **Verify**, and sign in as yourself. **Setup checklists** → **Okta (ID-JAG)** shows the
    small Okta app that this test sign-in needs. Agents cannot act for people through the
    issuer until it is verified.
