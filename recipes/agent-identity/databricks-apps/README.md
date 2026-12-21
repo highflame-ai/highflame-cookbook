@@ -24,7 +24,8 @@ policies apply to every call it makes, and you can turn it off from Studio at an
 - A Databricks workspace with Databricks Apps, and the
   [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install).
 - A Highflame organization, with a project for the team that owns the agent. You need to be a
-  project admin, and an organization admin for step 2.
+  project admin, and an organization admin for step 2 (the organization owner, on Admin images that
+  predate ADR 0044 release 6's role migration).
 - Python 3.11 or later and `highflame>=1.2.0`.
 
 ## Step 1: Prepare the workspace
@@ -43,7 +44,8 @@ The module's `studio_steps` output prints the values for the next step.
    Identity providers → Connect provider → Databricks** and enter the discovery principal's
    client id and an OAuth secret for it. The first sync lists the workspace's Apps under
    **Registry → Unmanaged**.
-2. **Trust the workspace's identities** (organization admin). The sync also adds the workspace
+2. **Trust the workspace's identities** (organization admin; the organization owner, on Admin images
+   that predate ADR 0044 release 6's role migration). The sync also adds the workspace
    to **Trusted issuers**, turned off. Open it, click **Verify** to turn it on, and set
    **First contact** to **Discover**. An App that signs in for the first time is then registered
    for your approval instead of being refused outright.

@@ -103,7 +103,10 @@ def setup() -> None:
             raise
         print(f"Code bucket {bucket} already exists.")
 
-    print("\nIn Highflame, as an organization admin, add this workload issuer and verify it:")
+    print(
+        "\nIn Highflame, as an organization admin (the owner, on Admin before ADR 0044 release 6),"
+        " add this workload issuer and verify it:"
+    )
     print(f"  Issuer URL: {issuer}")
     print(f"  Audiences:  {hf_issuer}")
     print(f"              {hf_issuer}/oauth2/token   (AgentCore Identity puts this one in its tokens)")

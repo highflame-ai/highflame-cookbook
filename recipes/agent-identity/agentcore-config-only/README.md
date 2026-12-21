@@ -55,7 +55,7 @@ sequenceDiagram
 | Credential provider `highflame-agents`: `CustomOauth2`, `clientAuthenticationMethod: AWS_IAM_ID_TOKEN_JWT`, client ID = the account's AWS issuer URL | AgentCore Identity (`deploy.py setup`) | AWS admin |
 | Execution role for each runtime: trusted only by `bedrock-agentcore.amazonaws.com`, allowed `sts:GetWebIdentityToken`, `bedrock-agentcore:GetResourceOauth2Token` and Bedrock invoke | AWS IAM (`deploy.py deploy`) | AWS admin |
 | `HIGHFLAME_LLM_URL`, `HIGHFLAME_PROVIDER`, `BEDROCK_MODEL_ID` | The runtime's environment (`deploy.py deploy`) | Agent team |
-| Workload issuer: the account's AWS issuer URL, with **two audiences**: your Highflame issuer URL and its `/oauth2/token` | Studio → Settings → Identity providers → Admit agents | Organization admin |
+| Workload issuer: the account's AWS issuer URL, with **two audiences**: your Highflame issuer URL and its `/oauth2/token` | Studio → Settings → Identity providers → Admit agents | Organization admin (the organization owner, on Admin before ADR 0044 release 6) |
 | AWS connector with its linking permissions | Studio → Settings → Identity providers → Discover agents | Admin |
 | Adopt and activate the agent, or first contact | Studio → Registry | Admin |
 | A credential policy that allows **Client Credentials** | Studio → Registry → Credential Policies | Admin |
@@ -65,7 +65,8 @@ sequenceDiagram
 ## Run it
 
 You need Python 3.12+, [uv](https://docs.astral.sh/uv/) (or pip), AWS credentials with admin rights
-in the account, and an organization admin in Highflame.
+in the account, and an organization admin in Highflame (the organization owner, on Admin images that
+predate ADR 0044 release 6's role migration).
 
 ```bash
 pip install -r requirements.txt
@@ -85,7 +86,8 @@ the two audiences for the next step.
 
 ### 2. Trust the account in Highflame
 
-As an admin of the organization, in **Settings → Identity providers → Admit agents**, choose **Add
+As an admin of the organization (its owner, on Admin images that predate ADR 0044 release 6's role
+migration), in **Settings → Identity providers → Admit agents**, choose **Add
 issuer**: kind **Workload**, the issuer URL from step 1, and both audiences. Then choose **Verify
 issuer**: Studio gives you a one-time audience. Mint a token for it with any role in the account,
 and paste it:
