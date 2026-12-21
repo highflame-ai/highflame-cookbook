@@ -198,7 +198,7 @@ output "studio_steps" {
          host       ${local.host}
          client id  ${databricks_service_principal.discovery.application_id}
          secret     an OAuth secret you create for that principal in the account console
-    2. Trusted issuers (organization owner): after the connector's first sync, the row for
+    2. Trusted issuers (organization admin): after the connector's first sync, the row for
        ${local.host}/oidc is there, turned off (accepted audience ${var.workspace_id}).
        Turn it on: Verify, with a fresh token for any principal of the workspace.
        Then set First contact to Discover.
