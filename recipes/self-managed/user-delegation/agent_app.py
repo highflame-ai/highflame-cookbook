@@ -39,7 +39,7 @@ LLM_GATEWAY_URL = os.environ["HIGHFLAME_LLM_URL"]
 OKTA_CLIENT_ID = os.environ["OKTA_CLIENT_ID"]
 SCOPE = os.environ.get("SCOPE", "")  # optional: unset, the agent asks for no scope
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
-BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-5-20250929-v1:0")
+BEDROCK_MODEL_ID = os.environ.get("BEDROCK_MODEL_ID", "us.anthropic.claude-sonnet-4-6")
 READ_ONLY_TOOLS = ["notion-search", "notion-fetch", "notion-get-users", "notion-get-teams"]
 SYSTEM_PROMPT = "You help the user find things in their Notion workspace. Use the Notion tools to answer."
 
